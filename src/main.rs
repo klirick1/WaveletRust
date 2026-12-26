@@ -58,6 +58,8 @@ struct Bridge {
 impl Bridge {
     fn start(path: &str, session: Option<u32>, takeover: bool) -> io::Result<Self> {
         let mut command = Command::new(path);
+        // Android app_process requires a valid working directory.
+        command.current_dir("/");
         if let Some(id) = session {
             command.arg(id.to_string());
             if takeover { command.arg("101"); }

@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.6
+
+- Set a valid working directory for the Android audio bridge after live updates.
+
 ## v0.1.5
 
 - Clear inherited Android socket variables before starting the audio bridge.

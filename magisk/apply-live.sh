@@ -33,7 +33,7 @@ stop_daemon() {
     return 1
 }
 start_daemon() {
-    nohup "$LIVE/bin/wavelet-native-controller" --dashboard "$DATA/wavelet.conf" "$LIVE/bin/waveletrust-audio-bridge" --safe-start </dev/null >/dev/null 2>&1 &
+    (cd / || exit 1; exec nohup "$LIVE/bin/wavelet-native-controller" --dashboard "$DATA/wavelet.conf" "$LIVE/bin/waveletrust-audio-bridge" --safe-start) </dev/null >/dev/null 2>&1 &
     pid=$!
     sleep 2
     kill -0 "$pid" 2>/dev/null && cmp -s "/proc/$pid/exe" "$LIVE/bin/wavelet-native-controller"
