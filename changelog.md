@@ -36,6 +36,10 @@
 ## v0.1.0
 
 - Initial experimental Magisk module.
+## v0.1.10
+
+- Allow private LAN clients to control EQ and presets. Restrict update installation to loopback clients.
+
 ## v0.1.9
 
 - Compile dashboard styling locally with Tailwind CSS and embed the generated stylesheet in the daemon.

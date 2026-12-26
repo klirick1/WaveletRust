@@ -78,11 +78,19 @@ async function installUpdate(){
     }msg.textContent='Update status timed out. Check Magisk.';
   }catch(e){msg.textContent='Unable to start update';el('install').disabled=false}
 }
+const localDashboard=['127.0.0.1','localhost'].includes(location.hostname);
+if(!localDashboard){
+  el('install').hidden=true;
+  el('update-status').textContent='Install updates from the phone dashboard.';
+}
 fetch('/api/update/version').then(r=>r.text()).then(v=>el('version').textContent='Installed '+v).catch(()=>{});
 load();listPresets();refreshStatus();setInterval(refreshStatus,3000);
 </script></main></body>"##;
 
 fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Result<()> {
+    let peer = stream.peer_addr()?.ip();
+    let local = peer.is_loopback();
+    if !allowed_peer(peer) { return Ok(()); }
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     let mut buf = Vec::new();
     let mut chunk = [0u8; 1024];
@@ -102,8 +110,15 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
     }
     let request = String::from_utf8_lossy(&buf);
     let headers = request.split_once("\r\n\r\n").map(|p| p.0).unwrap_or("");
-    let host_ok = headers.lines().any(|l| l.eq_ignore_ascii_case("Host: 127.0.0.1:8766") || l.eq_ignore_ascii_case("Host: localhost:8766"));
+    let header = |name: &str| headers.lines().skip(1).filter_map(|l| l.split_once(':'))
+        .find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.trim());
+    let Some(host) = header("Host") else { return Ok(()) };
+    let host_ok = host.eq_ignore_ascii_case("localhost:8766") || host.strip_suffix(":8766")
+        .and_then(|s| s.parse::<std::net::Ipv4Addr>().ok())
+        .is_some_and(|ip| ip.is_loopback() || ip.is_private() || ip.is_link_local());
     if !host_ok { return Ok(()); }
+    let same_origin = header("Origin").is_none_or(|origin| origin == format!("http://{host}"));
+    if !same_origin { return Ok(()); }
     let permitted = headers.lines().any(|l| l.eq_ignore_ascii_case("X-Wavelet-Request: 1"));
     let request_line = request.lines().next().unwrap_or("");
     let first = if request_line.starts_with("GET /?") && request_line.ends_with(" HTTP/1.1") {
@@ -117,7 +132,7 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
         "POST /api/update/install HTTP/1.1" => {
             let body = request.split_once("\r\n\r\n").map(|p| p.1).unwrap_or("");
             let origin_ok = headers.lines().any(|l| l.eq_ignore_ascii_case("Origin: http://127.0.0.1:8766") || l.eq_ignore_ascii_case("Origin: http://localhost:8766"));
-            if !permitted || !origin_ok || body != "install=1" { ("403 Forbidden", "text/plain", "Forbidden".into()) }
+            if !local || !permitted || !origin_ok || body != "install=1" { ("403 Forbidden", "text/plain", "Forbidden".into()) }
             else if crate::update::start() { ("202 Accepted", "text/plain", "Started".into()) }
             else { ("500 Internal Server Error", "text/plain", "Start failed".into()) }
         }
@@ -165,8 +180,27 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
     write!(stream, "HTTP/1.1 {code}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}", body.len())
 }
 
+fn allowed_peer(peer: std::net::IpAddr) -> bool {
+    peer.is_loopback() ||
+        matches!(peer, std::net::IpAddr::V4(ip) if ip.is_private() || ip.is_link_local())
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::allowed_peer;
+    #[test]
+    fn restricts_dashboard_to_local_network() {
+        for ip in ["127.0.0.1", "192.168.1.9", "10.0.0.1", "172.16.0.1", "169.254.1.1"] {
+            assert!(allowed_peer(ip.parse().unwrap()));
+        }
+        for ip in ["8.8.8.8", "172.32.0.1", "0.0.0.0"] {
+            assert!(!allowed_peer(ip.parse().unwrap()));
+        }
+    }
+}
+
 pub fn run(shared: Shared, path: PathBuf) -> std::io::Result<()> {
-    let listener = TcpListener::bind("127.0.0.1:8766")?;
+    let listener = TcpListener::bind("0.0.0.0:8766")?;
     listener.set_nonblocking(true)?;
     while !crate::STOP.load(std::sync::atomic::Ordering::Relaxed) {
         match listener.accept() {
