@@ -12,9 +12,10 @@ files = {
     "META-INF/com/google/android/update-binary": (src / "update-binary").read_bytes(),
     "META-INF/com/google/android/updater-script": b"#MAGISK\n",
     "bin/wavelet-native-controller": (root / "target/aarch64-linux-android/release/wavelet-native-controller").read_bytes(),
-    "bin/waveletrust-audio-bridge": (root / "artifacts/waveletrust-audio-bridge").read_bytes(),
+    "bin/waveletrust-audio-bridge": (src / "audio-bridge.sh").read_bytes(),
+    "bin/equalizer-bridge.jar": (root / "artifacts/equalizer-bridge.jar").read_bytes(),
 }
-for name in ("bin/wavelet-native-controller", "bin/waveletrust-audio-bridge"):
+for name in ("bin/wavelet-native-controller",):
     data = files[name]
     if data[:4] != b"\x7fELF" or data[4] != 2 or int.from_bytes(data[18:20], "little") != 183:
         raise SystemExit(f"Not an AArch64 ELF: {name}")

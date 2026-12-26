@@ -9,4 +9,5 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/toolchains/llvm/prebuilt/
 cargo="${CARGO:-$CARGO_HOME/bin/cargo}"
 "$cargo" test --manifest-path "$root/Cargo.toml"
 "$cargo" build --release --target aarch64-linux-android --manifest-path "$root/Cargo.toml"
-python3 "$here/package.py" "$root" "${WAVELET_ZIP:-$root/WaveletRust-magisk-v0.1.0.zip}"
+mkdir -p "$root/releases"
+python3 "$here/package.py" "$root" "${WAVELET_ZIP:-$root/releases/WaveletRust-magisk-v0.1.1.zip}"

@@ -72,11 +72,17 @@ int main(int argc, char** argv) {
     sp<AudioEffect> effect = new AudioEffect(source);
     // Standard Android equalizer type; the ROM must provide an implementation.
     status_t status = effect->set("0bed4300-ddd6-11db-8f34-0002a5d5c51b", nullptr, priority, nullptr, static_cast<audio_session_t>(session));
+    // Do not issue commands without initial control of the shared effect.
+    if (status == ALREADY_EXISTS) {
+        std::cout << "ERR control busy" << std::endl;
+        return 1;
+    }
     if (status != NO_ERROR) {
         std::cout << "ERR init " << status << std::endl;
         return 1;
     }
     std::cout << "OK ready" << std::endl;
+    bool enabled_by_us = false;
     std::string line;
     while (std::getline(std::cin, line)) {
         std::istringstream input(line);
@@ -87,6 +93,7 @@ int main(int argc, char** argv) {
         if (cmd == "on" || cmd == "off") {
             if (input >> extra) { std::cout << "ERR syntax" << std::endl; continue; }
             status = effect->setEnabled(cmd == "on");
+            if (status == NO_ERROR) enabled_by_us = cmd == "on";
         } else if (cmd == "band") {
             unsigned band;
             int mb;
@@ -99,6 +106,6 @@ int main(int argc, char** argv) {
         if (status == NO_ERROR) std::cout << "OK" << std::endl;
         else std::cout << "ERR effect " << status << std::endl;
     }
-    effect->setEnabled(false);
+    if (enabled_by_us && effect->initCheck() == NO_ERROR) effect->setEnabled(false);
     return 0;
 }
