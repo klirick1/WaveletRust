@@ -1,0 +1,11 @@
+{
+  "name": "waveletrust-dashboard",
+  "private": true,
+  "scripts": {
+    "css:build": "tailwindcss -i web/tailwind.css -o assets/dashboard.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.1.18",
+    "tailwindcss": "4.1.18"
+  }
+}

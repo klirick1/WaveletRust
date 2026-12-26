@@ -1,0 +1,20 @@
+@import "tailwindcss" source(none);
+@source "../src/web.rs";
+
+@theme {
+  --color-canvas: #101827;
+  --color-panel: #1e293b;
+  --color-line: #334155;
+  --color-accent: #60a5fa;
+  --color-muted: #94a3b8;
+}
+
+@layer components {
+  .panel { @apply rounded-2xl bg-panel p-5; }
+  .action { @apply rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50; }
+  .field { @apply min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 text-slate-100; }
+  .state { @apply rounded-lg bg-line p-3; }
+  .state[data-kind="active"] { @apply text-green-300; }
+  .state[data-kind="pending"] { @apply text-amber-200; }
+  .state[data-kind="error"] { @apply text-red-300; }
+}

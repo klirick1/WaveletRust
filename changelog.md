@@ -36,3 +36,7 @@
 ## v0.1.0
 
 - Initial experimental Magisk module.
+## v0.1.9
+
+- Compile dashboard styling locally with Tailwind CSS and embed the generated stylesheet in the daemon.
+

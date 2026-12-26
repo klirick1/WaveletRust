@@ -2,27 +2,25 @@ use crate::settings::{self, Shared};
 use std::{io::{Read, Write}, net::{TcpListener, TcpStream}, path::PathBuf, time::Duration};
 
 const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WaveletRust</title><style>
-body{background:#101827;color:#e5e7eb;font:16px system-ui;max-width:600px;margin:auto;padding:20px}
-section{background:#1e293b;border-radius:16px;padding:18px;margin:12px 0}input[type=range]{width:100%;accent-color:#60a5fa}
-button,select{background:#2563eb;color:white;border:0;border-radius:9px;padding:10px;margin:4px}
-.state{border-radius:8px;padding:10px;background:#334155}.state[data-kind="active"]{color:#86efac}.state[data-kind="pending"]{color:#fde68a}.state[data-kind="error"]{color:#fca5a5}small{color:#94a3b8}label{display:block;margin:10px 0}
-</style><h1>WaveletRust</h1><section><b>Session status</b><p id="status" class="state" role="status" aria-live="polite">Loading</p><small id="hint"></small></section>
-<section><label><input type="checkbox" id="enabled" onchange="dirty()"> Enable EQ</label>
-<small>Enable EQ automatically requests AudioFX control while EQ is active.</small></section>
-<section><h2>Equalizer</h2><svg viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div id="bands"></div>
-<button onclick="preset(0)">Flat</button><button onclick="preset(1)">Bass cut</button>
-<button onclick="save()">Save settings</button><p id="msg"></p></section>
-<section><h2>Presets</h2><select id="presets"></select><input id="name" maxlength="32" placeholder="Preset name">
-<button onclick="presetAction('save')">Save / replace</button><button onclick="presetAction('load')">Load</button>
-<button onclick="presetAction('rename')">Rename</button><button onclick="presetAction('delete')">Delete</button></section>
-<section><h2>Module update</h2><p id="version">Loading version</p>
-<button onclick="checkUpdate()">Check for update</button>
-<button id="install" onclick="installUpdate()" disabled>Install update</button>
+<title>WaveletRust</title><link rel="stylesheet" href="/dashboard.css">
+<body class="min-h-screen bg-canvas font-sans text-slate-200">
+<main class="mx-auto max-w-2xl space-y-4 p-5">
+<h1 class="text-3xl font-bold">WaveletRust</h1><section class="panel"><b>Session status</b><p id="status" class="state my-3" role="status" aria-live="polite">Loading</p><small id="hint" class="text-muted"></small></section>
+<section class="panel"><label><input type="checkbox" id="enabled" onchange="dirty()"> Enable EQ</label>
+<small class="text-muted">Enable EQ automatically requests AudioFX control while EQ is active.</small></section>
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div class="space-y-3" id="bands"></div>
+<button class="action" onclick="preset(0)">Flat</button><button class="action" onclick="preset(1)">Bass cut</button>
+<button class="action" onclick="save()">Save settings</button><p id="msg"></p></section>
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2><select class="field" id="presets"></select><input class="field" id="name" maxlength="32" placeholder="Preset name">
+<button class="action" onclick="presetAction('save')">Save / replace</button><button class="action" onclick="presetAction('load')">Load</button>
+<button class="action" onclick="presetAction('rename')">Rename</button><button class="action" onclick="presetAction('delete')">Delete</button></section>
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Module update</h2><p id="version">Loading version</p>
+<button class="action" onclick="checkUpdate()">Check for update</button>
+<button class="action" id="install" onclick="installUpdate()" disabled>Install update</button>
 <p id="update-status" role="status" aria-live="polite"></p></section>
 <script>
 const bands=document.querySelector('#bands'), vals=[0,0,0,0,0], hz=[60,230,910,3600,14000];
-for(let i=0;i<5;i++){let l=document.createElement('label');l.innerHTML=hz[i]+' Hz <b id="v'+i+'">0 dB</b><input type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
+for(let i=0;i<5;i++){let l=document.createElement('label');l.className='block text-sm';l.innerHTML=hz[i]+' Hz <b id="v'+i+'">0 dB</b><input class="block w-full accent-accent" type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
 function change(i,v){if(loaded)dirty();vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+70*j)+','+(55-g*3)).join(' '))}
 function preset(n){(n?[-6,-6,0,0,0]:[0,0,0,0,0]).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
@@ -82,7 +80,7 @@ async function installUpdate(){
 }
 fetch('/api/update/version').then(r=>r.text()).then(v=>el('version').textContent='Installed '+v).catch(()=>{});
 load();listPresets();refreshStatus();setInterval(refreshStatus,3000);
-</script>"##;
+</script></main></body>"##;
 
 fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
@@ -123,6 +121,7 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
             else if crate::update::start() { ("202 Accepted", "text/plain", "Started".into()) }
             else { ("500 Internal Server Error", "text/plain", "Start failed".into()) }
         }
+        "GET /dashboard.css HTTP/1.1" => ("200 OK", "text/css", include_str!("../assets/dashboard.css").to_owned()),
         "GET /api/status HTTP/1.1" => ("200 OK", "text/plain", shared.lock().unwrap().1.clone()),
         "GET /api/settings HTTP/1.1" => {
             let s = &shared.lock().unwrap().0;
