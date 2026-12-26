@@ -1,0 +1,1 @@
+76723e8804f44f98343a1cc05b2ee0bd8bcb16117834fb5629b161dca1fc7a94  WaveletRust-magisk-v0.1.8.zip

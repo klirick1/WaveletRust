@@ -6,6 +6,7 @@ mod detector;
 mod settings;
 mod presets;
 mod web;
+mod update;
 
 static STOP: AtomicBool = AtomicBool::new(false);
 extern "C" fn stop_handler(_: i32) { STOP.store(true, Ordering::Relaxed); }
@@ -116,6 +117,10 @@ impl Drop for Bridge {
 fn main() -> io::Result<()> {
     install_stop_handlers();
     let args: Vec<_> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--web-update-worker") {
+        update::worker();
+        return Ok(());
+    }
     if args.get(1).map(String::as_str) == Some("--dashboard") {
         let path = std::path::PathBuf::from(args.get(2).map(String::as_str).unwrap_or("wavelet.conf"));
         let bridge = args.get(3).map(String::as_str).unwrap_or("./waveletrust-audio-bridge").to_owned();

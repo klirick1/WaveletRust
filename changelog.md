@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.8
+
+- Add signed update checks and Magisk installation from the dashboard.
+
 ## v0.1.7
 
 - Show pending changes, applying, active, waiting and error states on the dashboard.

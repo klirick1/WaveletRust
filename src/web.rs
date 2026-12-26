@@ -16,6 +16,10 @@ button,select{background:#2563eb;color:white;border:0;border-radius:9px;padding:
 <section><h2>Presets</h2><select id="presets"></select><input id="name" maxlength="32" placeholder="Preset name">
 <button onclick="presetAction('save')">Save / replace</button><button onclick="presetAction('load')">Load</button>
 <button onclick="presetAction('rename')">Rename</button><button onclick="presetAction('delete')">Delete</button></section>
+<section><h2>Module update</h2><p id="version">Loading version</p>
+<button onclick="checkUpdate()">Check for update</button>
+<button id="install" onclick="installUpdate()" disabled>Install update</button>
+<p id="update-status" role="status" aria-live="polite"></p></section>
 <script>
 const bands=document.querySelector('#bands'), vals=[0,0,0,0,0], hz=[60,230,910,3600,14000];
 for(let i=0;i<5;i++){let l=document.createElement('label');l.innerHTML=hz[i]+' Hz <b id="v'+i+'">0 dB</b><input type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
@@ -50,6 +54,33 @@ async function refreshStatus(){
 }
 async function listPresets(){let r=await fetch('/api/presets');let names=await r.json();el('presets').replaceChildren(...names.map(n=>new Option(n,n)))}
 async function presetAction(action){let name=el('name').value.trim(), selected=el('presets').value||'';let body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',');let r=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});if(!r.ok){el('msg').textContent='Preset operation failed';return}if(action==='load'){let v=(await r.text()).split(',');v.forEach((g,i)=>change(i,Number(g)/100))}await listPresets()}
+async function checkUpdate(){
+  const msg=el('update-status');el('install').disabled=true;msg.textContent='Checking GitHub…';
+  try {
+    for(let i=0;i<35;i++){
+      let r=await fetch('/api/update/check');if(!r.ok)throw Error();
+      let data=await r.json();if(data.checking){await new Promise(r=>setTimeout(r,1000));continue}
+      if(data.error)throw Error();
+      el('version').textContent='Installed '+data.installed;
+      msg.textContent=data.available?'Update available: '+data.latest:'Up to date';
+      el('install').disabled=!data.available;return;
+    }throw Error();
+  }catch(e){msg.textContent='Unable to check GitHub. Try again.'}
+}
+async function installUpdate(){
+  el('install').disabled=true;const msg=el('update-status');msg.textContent='Starting update…';
+  try{
+    let r=await fetch('/api/update/install',{method:'POST',headers:{'X-Wavelet-Request':'1'},body:'install=1'});
+    if(!r.ok)throw Error();
+    for(let i=0;i<240;i++){
+      await new Promise(r=>setTimeout(r,1500));
+      try{let s=await(await fetch('/api/update/status')).text();msg.textContent=s;
+        if(s.startsWith('Update failed')||s.startsWith('No newer')||s.startsWith('Installed'))return;
+      }catch(e){msg.textContent='Waiting for daemon restart…'}
+    }msg.textContent='Update status timed out. Check Magisk.';
+  }catch(e){msg.textContent='Unable to start update';el('install').disabled=false}
+}
+fetch('/api/update/version').then(r=>r.text()).then(v=>el('version').textContent='Installed '+v).catch(()=>{});
 load();listPresets();refreshStatus();setInterval(refreshStatus,3000);
 </script>"##;
 
@@ -82,6 +113,16 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
     } else { request_line };
     let (code, mime, body) = match first {
         "GET / HTTP/1.1" => ("200 OK", "text/html", PAGE.to_owned()),
+        "GET /api/update/version HTTP/1.1" => ("200 OK", "text/plain", crate::update::version()),
+        "GET /api/update/check HTTP/1.1" => ("200 OK", "application/json", crate::update::check()),
+        "GET /api/update/status HTTP/1.1" => ("200 OK", "text/plain", crate::update::status()),
+        "POST /api/update/install HTTP/1.1" => {
+            let body = request.split_once("\r\n\r\n").map(|p| p.1).unwrap_or("");
+            let origin_ok = headers.lines().any(|l| l.eq_ignore_ascii_case("Origin: http://127.0.0.1:8766") || l.eq_ignore_ascii_case("Origin: http://localhost:8766"));
+            if !permitted || !origin_ok || body != "install=1" { ("403 Forbidden", "text/plain", "Forbidden".into()) }
+            else if crate::update::start() { ("202 Accepted", "text/plain", "Started".into()) }
+            else { ("500 Internal Server Error", "text/plain", "Start failed".into()) }
+        }
         "GET /api/status HTTP/1.1" => ("200 OK", "text/plain", shared.lock().unwrap().1.clone()),
         "GET /api/settings HTTP/1.1" => {
             let s = &shared.lock().unwrap().0;
