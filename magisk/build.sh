@@ -11,4 +11,4 @@ npm --prefix "$root" run css:build
 "$cargo" test --manifest-path "$root/Cargo.toml"
 "$cargo" build --release --target aarch64-linux-android --manifest-path "$root/Cargo.toml"
 mkdir -p "$root/releases"
-python3 "$here/package.py" "$root" "${WAVELET_ZIP:-$root/releases/WaveletRust-magisk-v0.1.9.zip}"
+bash "$here/package.sh" "$root" "${WAVELET_ZIP:-$root/releases/WaveletRust-magisk-v0.1.9.zip}"
