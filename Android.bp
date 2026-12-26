@@ -1,0 +1,8 @@
+cc_binary {
+    name: "waveletrust-audio-bridge",
+    srcs: ["audio_bridge.cpp"],
+    shared_libs: ["libaudioclient", "libutils", "libbinder", "liblog"],
+    header_libs: ["libaudio_system_headers"],
+    cflags: ["-Wall", "-Wextra"],
+    cpp_std: "c++17",
+}

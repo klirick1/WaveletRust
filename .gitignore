@@ -1,0 +1,6 @@
+/target/
+/artifacts/
+/deps/
+/device-libs/
+*.o
+*.so

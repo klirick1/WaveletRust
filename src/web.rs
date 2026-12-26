@@ -1,0 +1,119 @@
+use crate::settings::{self, Shared};
+use std::{io::{Read, Write}, net::{TcpListener, TcpStream}, path::PathBuf, time::Duration};
+
+const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WaveletRust</title><style>
+body{background:#101827;color:#e5e7eb;font:16px system-ui;max-width:600px;margin:auto;padding:20px}
+section{background:#1e293b;border-radius:16px;padding:18px;margin:12px 0}input[type=range]{width:100%;accent-color:#60a5fa}
+button,select{background:#2563eb;color:white;border:0;border-radius:9px;padding:10px;margin:4px}
+small{color:#94a3b8}label{display:block;margin:10px 0}
+</style><h1>WaveletRust</h1><section><b>Session status</b><p id="status">Loading</p></section>
+<section><label><input type="checkbox" id="enabled"> Enable EQ</label>
+<label><input type="checkbox" id="takeover"> Take over AudioFX (priority 101)</label>
+<small>Takeover can replace AudioFX control while EQ is active.</small></section>
+<section><h2>Equalizer</h2><svg viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div id="bands"></div>
+<button onclick="preset(0)">Flat</button><button onclick="preset(1)">Bass cut</button>
+<button onclick="save()">Save settings</button><p id="msg"></p></section>
+<section><h2>Presets</h2><select id="presets"></select><input id="name" maxlength="32" placeholder="Preset name">
+<button onclick="presetAction('save')">Save / replace</button><button onclick="presetAction('load')">Load</button>
+<button onclick="presetAction('rename')">Rename</button><button onclick="presetAction('delete')">Delete</button></section>
+<script>
+const bands=document.querySelector('#bands'), vals=[0,0,0,0,0], hz=[60,230,910,3600,14000];
+for(let i=0;i<5;i++){let l=document.createElement('label');l.innerHTML=hz[i]+' Hz <b id="v'+i+'">0 dB</b><input type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
+function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+70*j)+','+(55-g*3)).join(' '))}
+function preset(n){(n?[-6,-6,0,0,0]:[0,0,0,0,0]).forEach((v,i)=>change(i,v))}
+const el=id=>document.getElementById(id);
+async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;el('takeover').checked=o.takeover;o.bands.forEach((v,i)=>change(i,v/100))}
+async function save(){let body='enabled='+el('enabled').checked+'\ntakeover='+el('takeover').checked+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';let r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});el('msg').textContent=r.ok?'Saved':'Save failed'}
+async function refreshStatus(){try{el('status').textContent=await(await fetch('/api/status')).text()}catch(e){el('status').textContent='Disconnected'}}
+async function listPresets(){let r=await fetch('/api/presets');let names=await r.json();el('presets').replaceChildren(...names.map(n=>new Option(n,n)))}
+async function presetAction(action){let name=el('name').value.trim(), selected=el('presets').value||'';let body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',');let r=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});if(!r.ok){el('msg').textContent='Preset operation failed';return}if(action==='load'){let v=(await r.text()).split(',');v.forEach((g,i)=>change(i,Number(g)/100))}await listPresets()}
+load();listPresets();refreshStatus();setInterval(refreshStatus,3000);
+</script>"##;
+
+fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 1024];
+    loop {
+        let n = stream.read(&mut chunk)?;
+        if n == 0 { return Ok(()); }
+        buf.extend_from_slice(&chunk[..n]);
+        if buf.len() > 8192 { return Ok(()); }
+        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            let headers = String::from_utf8_lossy(&buf[..end]);
+            let length = headers.lines().filter_map(|l| l.split_once(':'))
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                .and_then(|(_, v)| v.trim().parse::<usize>().ok()).unwrap_or(0);
+            if length > 1024 { return Ok(()); }
+            if buf.len() >= end + 4 + length { break; }
+        }
+    }
+    let request = String::from_utf8_lossy(&buf);
+    let headers = request.split_once("\r\n\r\n").map(|p| p.0).unwrap_or("");
+    let host_ok = headers.lines().any(|l| l.eq_ignore_ascii_case("Host: 127.0.0.1:8766") || l.eq_ignore_ascii_case("Host: localhost:8766"));
+    if !host_ok { return Ok(()); }
+    let permitted = headers.lines().any(|l| l.eq_ignore_ascii_case("X-Wavelet-Request: 1"));
+    let request_line = request.lines().next().unwrap_or("");
+    let first = if request_line.starts_with("GET /?") && request_line.ends_with(" HTTP/1.1") {
+        "GET / HTTP/1.1"
+    } else { request_line };
+    let (code, mime, body) = match first {
+        "GET / HTTP/1.1" => ("200 OK", "text/html", PAGE.to_owned()),
+        "GET /api/status HTTP/1.1" => ("200 OK", "text/plain", shared.lock().unwrap().1.clone()),
+        "GET /api/settings HTTP/1.1" => {
+            let s = &shared.lock().unwrap().0;
+            ("200 OK", "application/json", format!("{{\"enabled\":{},\"takeover\":{},\"bands\":{:?}}}", s.enabled, s.takeover, s.bands))
+        }
+        "GET /api/presets HTTP/1.1" => {
+            match crate::presets::load(&path.with_extension("presets")) {
+                Ok(map) => {
+                    let names = map.keys().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(",");
+                    ("200 OK", "application/json", format!("[{names}]"))
+                }
+                Err(_) => ("500 Internal Server Error", "text/plain", "Preset read failed".into()),
+            }
+        }
+        "POST /api/presets HTTP/1.1" => {
+            if !permitted { return Ok(()); }
+            let _guard = shared.lock().unwrap();
+            let body = request.split_once("\r\n\r\n").map(|p| p.1).unwrap_or("");
+            match crate::presets::action(&path.with_extension("presets"), body) {
+                Ok(result) => ("200 OK", "text/plain", result),
+                Err(_) => ("400 Bad Request", "text/plain", "Invalid preset operation".into()),
+            }
+        }
+        "POST /api/settings HTTP/1.1" => {
+            if !permitted { return Ok(()); }
+            let body = request.split_once("\r\n\r\n").map(|p| p.1).unwrap_or("");
+            match settings::Settings::parse(body) {
+                Ok(s) if settings::save(path, &s).is_ok() => {
+                    shared.lock().unwrap().0 = s;
+                    ("200 OK", "text/plain", "Saved".into())
+                }
+                _ => ("400 Bad Request", "text/plain", "Invalid settings or save failed".into()),
+            }
+        }
+        _ => ("404 Not Found", "text/plain", "Not found".into()),
+    };
+    write!(stream, "HTTP/1.1 {code}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}", body.len())
+}
+
+pub fn run(shared: Shared, path: PathBuf) -> std::io::Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:8766")?;
+    listener.set_nonblocking(true)?;
+    while !crate::STOP.load(std::sync::atomic::Ordering::Relaxed) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let shared = shared.clone();
+                let path = path.clone();
+                std::thread::spawn(move || { let _ = serve(stream, &shared, &path); });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
