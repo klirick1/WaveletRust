@@ -30,6 +30,8 @@ impl Settings {
                 _ => return Err(bad()),
             }
         }
+        // Enabling EQ always requests control from AudioFX.
+        s.takeover = s.enabled;
         Ok(s)
     }
     pub fn serialize(&self) -> String {
@@ -50,7 +52,10 @@ mod tests {
     #[test]
     fn roundtrip_and_validation() {
         let s = Settings { enabled: true, takeover: false, bands: [-600,0,100,0,0] };
-        assert_eq!(Settings::parse(&s.serialize()).unwrap(), s);
+        let parsed = Settings::parse(&s.serialize()).unwrap();
+        assert!(parsed.enabled && parsed.takeover);
+        assert_eq!(parsed.bands, s.bands);
+        assert!(!Settings::parse("enabled=false\ntakeover=true").unwrap().takeover);
         assert!(Settings::parse("bands=9999,0,0,0,0").is_err());
     }
 }

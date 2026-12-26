@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.4
+
+- Enable EQ automatically requests AudioFX control.
+
 ## v0.1.3
 
 - Activate staged Magisk updates without reboot when possible, with daemon rollback on failure.

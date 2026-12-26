@@ -9,8 +9,7 @@ button,select{background:#2563eb;color:white;border:0;border-radius:9px;padding:
 small{color:#94a3b8}label{display:block;margin:10px 0}
 </style><h1>WaveletRust</h1><section><b>Session status</b><p id="status">Loading</p></section>
 <section><label><input type="checkbox" id="enabled"> Enable EQ</label>
-<label><input type="checkbox" id="takeover"> Take over AudioFX (priority 101)</label>
-<small>Takeover can replace AudioFX control while EQ is active.</small></section>
+<small>Enable EQ automatically requests AudioFX control while EQ is active.</small></section>
 <section><h2>Equalizer</h2><svg viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div id="bands"></div>
 <button onclick="preset(0)">Flat</button><button onclick="preset(1)">Bass cut</button>
 <button onclick="save()">Save settings</button><p id="msg"></p></section>
@@ -23,8 +22,8 @@ for(let i=0;i<5;i++){let l=document.createElement('label');l.innerHTML=hz[i]+' H
 function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+70*j)+','+(55-g*3)).join(' '))}
 function preset(n){(n?[-6,-6,0,0,0]:[0,0,0,0,0]).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
-async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;el('takeover').checked=o.takeover;o.bands.forEach((v,i)=>change(i,v/100))}
-async function save(){let body='enabled='+el('enabled').checked+'\ntakeover='+el('takeover').checked+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';let r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});el('msg').textContent=r.ok?'Saved':'Save failed'}
+async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;o.bands.forEach((v,i)=>change(i,v/100))}
+async function save(){let body='enabled='+el('enabled').checked+'\ntakeover='+el('enabled').checked+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';let r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});el('msg').textContent=r.ok?'Saved':'Save failed'}
 async function refreshStatus(){try{el('status').textContent=await(await fetch('/api/status')).text()}catch(e){el('status').textContent='Disconnected'}}
 async function listPresets(){let r=await fetch('/api/presets');let names=await r.json();el('presets').replaceChildren(...names.map(n=>new Option(n,n)))}
 async function presetAction(action){let name=el('name').value.trim(), selected=el('presets').value||'';let body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',');let r=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});if(!r.ok){el('msg').textContent='Preset operation failed';return}if(action==='load'){let v=(await r.text()).split(',');v.forEach((g,i)=>change(i,Number(g)/100))}await listPresets()}

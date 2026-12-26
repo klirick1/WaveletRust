@@ -122,7 +122,7 @@ fn main() -> io::Result<()> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => settings::Settings::default(),
             Err(e) => return Err(e),
         };
-        if args.iter().any(|arg| arg == "--safe-start") { initial.enabled = false; }
+        if args.iter().any(|arg| arg == "--safe-start") { initial.enabled = false; initial.takeover = false; }
         let shared: settings::Shared = std::sync::Arc::new(std::sync::Mutex::new((initial, "Waiting for Spotify".into())));
         let worker = shared.clone();
         let worker = std::thread::spawn(move || dashboard_worker(worker, &bridge));
