@@ -9,6 +9,8 @@ files = {
     "service.sh": (src / "service.sh").read_bytes(),
     "customize.sh": (src / "customize.sh").read_bytes(),
     "skip_mount": b"",
+    "wait-live.sh": (src / "wait-live.sh").read_bytes(),
+    "apply-live.sh": (src / "apply-live.sh").read_bytes(),
     "META-INF/com/google/android/update-binary": (src / "update-binary").read_bytes(),
     "META-INF/com/google/android/updater-script": b"#MAGISK\n",
     "bin/wavelet-native-controller": (root / "target/aarch64-linux-android/release/wavelet-native-controller").read_bytes(),
