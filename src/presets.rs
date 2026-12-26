@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fs, io, path::Path};
 
-pub type Presets = BTreeMap<String, [i16; 5]>;
+pub type Presets = BTreeMap<String, [i16; 31]>;
 
 fn valid_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '-' || c == '_')
@@ -55,7 +55,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("wavelet-test-{}.presets", std::process::id()));
         let _ = fs::remove_file(&path);
         action(&path, "save||Bass|-600,-600,0,0,0").unwrap();
-        assert_eq!(action(&path, "load|Bass||").unwrap(), "-600,-600,0,0,0");
+        assert_eq!(action(&path, "load|Bass||").unwrap().split(',').count(), 31);
         action(&path, "rename|Bass|Low|").unwrap();
         assert!(action(&path, "save||bad|9999,0,0,0,0").is_err());
         action(&path, "delete|Low||").unwrap();

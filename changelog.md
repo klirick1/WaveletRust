@@ -44,3 +44,8 @@
 
 - Compile dashboard styling locally with Tailwind CSS and embed the generated stylesheet in the daemon.
 
+## v0.1.11
+
+- Replace the five-band Android Equalizer bridge with Dynamics Processing 31-band pre-EQ, with logarithmic cutoffs from 20 Hz to 20 kHz.
+- Migrate legacy five-band settings and presets to the nearest cutoff.
+

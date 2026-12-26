@@ -4,11 +4,11 @@ use std::{fs, io, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 pub struct Settings {
     pub enabled: bool,
     pub takeover: bool,
-    pub bands: [i16; 5], // millibels, 0.1 dB increments in the UI
+    pub bands: [i16; 31], // millibels
 }
 
 impl Default for Settings {
-    fn default() -> Self { Self { enabled: false, takeover: false, bands: [0; 5] } }
+    fn default() -> Self { Self { enabled: false, takeover: false, bands: [0; 31] } }
 }
 
 pub type Shared = Arc<Mutex<(Settings, String)>>;
@@ -24,7 +24,18 @@ impl Settings {
                 "takeover" => s.takeover = val.parse().map_err(|_| bad())?,
                 "bands" => {
                     let values: Vec<i16> = val.split(',').map(|v| v.parse()).collect::<Result<_, _>>().map_err(|_| bad())?;
-                    s.bands = values.try_into().map_err(|_| bad())?;
+                    if values.len() == 5 {
+                        // Map the legacy EQ gains to the nearest logarithmic cutoff.
+                        let old_hz = [60.0_f64, 230.0, 910.0, 3600.0, 14000.0];
+                        for i in 0..31 {
+                            let hz = 20.0 * 1000.0_f64.powf(i as f64 / 30.0);
+                            let j = (0..5).min_by(|&a, &b| (hz / old_hz[a]).ln().abs()
+                                .total_cmp(&(hz / old_hz[b]).ln().abs())).unwrap();
+                            s.bands[i] = values[j];
+                        }
+                    } else {
+                        s.bands = values.try_into().map_err(|_| bad())?;
+                    }
                     if s.bands.iter().any(|v| !(-1500..=1500).contains(v)) { return Err(bad()); }
                 }
                 _ => return Err(bad()),
@@ -51,7 +62,9 @@ mod tests {
     use super::*;
     #[test]
     fn roundtrip_and_validation() {
-        let s = Settings { enabled: true, takeover: false, bands: [-600,0,100,0,0] };
+        let mut s = Settings { enabled: true, takeover: false, ..Settings::default() };
+        s.bands[0] = -600;
+        s.bands[2] = 100;
         let parsed = Settings::parse(&s.serialize()).unwrap();
         assert!(parsed.enabled && parsed.takeover);
         assert_eq!(parsed.bands, s.bands);

@@ -206,8 +206,8 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
                     let mut b = Bridge::start(path, Some(id), config.takeover)?;
                     let caps = b.capabilities()?;
                     let fields: Vec<_> = caps.split_whitespace().collect();
-                    if fields.len() != 8 || fields[0] != "CAPS" {
-                        return Err(io::Error::other("Expected five EQ bands"));
+                    if fields.len() != 34 || fields[0] != "CAPS" {
+                        return Err(io::Error::other("Expected 31 EQ bands"));
                     }
                     let min: i16 = fields[1].parse().map_err(|_| io::Error::other("Invalid EQ range"))?;
                     let max: i16 = fields[2].parse().map_err(|_| io::Error::other("Invalid EQ range"))?;

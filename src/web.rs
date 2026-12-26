@@ -19,10 +19,10 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <button class="action" id="install" onclick="installUpdate()" disabled>Install update</button>
 <p id="update-status" role="status" aria-live="polite"></p></section>
 <script>
-const bands=document.querySelector('#bands'), vals=[0,0,0,0,0], hz=[60,230,910,3600,14000];
-for(let i=0;i<5;i++){let l=document.createElement('label');l.className='block text-sm';l.innerHTML=hz[i]+' Hz <b id="v'+i+'">0 dB</b><input class="block w-full accent-accent" type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
-function change(i,v){if(loaded)dirty();vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+70*j)+','+(55-g*3)).join(' '))}
-function preset(n){(n?[-6,-6,0,0,0]:[0,0,0,0,0]).forEach((v,i)=>change(i,v))}
+const bands=document.querySelector('#bands'), vals=Array(31).fill(0), hz=Array.from({length:31},(_,i)=>20*Math.pow(1000,i/30));
+for(let i=0;i<31;i++){let l=document.createElement('label');l.className='block text-sm';l.innerHTML=Number(hz[i].toPrecision(4))+' Hz <b id="v'+i+'">0 dB</b><input class="block w-full accent-accent" type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
+function change(i,v){if(loaded)dirty();vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '))}
+function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
 let loaded=false, pendingEdits=false, saving=false;
 function displayState(label,kind,hint){el('status').textContent=label;el('status').dataset.kind=kind;el('hint').textContent=hint}
