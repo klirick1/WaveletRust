@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.7
+
+- Show pending changes, applying, active, waiting and error states on the dashboard.
+
 ## v0.1.6
 
 - Set a valid working directory for the Android audio bridge after live updates.

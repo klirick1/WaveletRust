@@ -6,9 +6,9 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 body{background:#101827;color:#e5e7eb;font:16px system-ui;max-width:600px;margin:auto;padding:20px}
 section{background:#1e293b;border-radius:16px;padding:18px;margin:12px 0}input[type=range]{width:100%;accent-color:#60a5fa}
 button,select{background:#2563eb;color:white;border:0;border-radius:9px;padding:10px;margin:4px}
-small{color:#94a3b8}label{display:block;margin:10px 0}
-</style><h1>WaveletRust</h1><section><b>Session status</b><p id="status">Loading</p></section>
-<section><label><input type="checkbox" id="enabled"> Enable EQ</label>
+.state{border-radius:8px;padding:10px;background:#334155}.state[data-kind="active"]{color:#86efac}.state[data-kind="pending"]{color:#fde68a}.state[data-kind="error"]{color:#fca5a5}small{color:#94a3b8}label{display:block;margin:10px 0}
+</style><h1>WaveletRust</h1><section><b>Session status</b><p id="status" class="state" role="status" aria-live="polite">Loading</p><small id="hint"></small></section>
+<section><label><input type="checkbox" id="enabled" onchange="dirty()"> Enable EQ</label>
 <small>Enable EQ automatically requests AudioFX control while EQ is active.</small></section>
 <section><h2>Equalizer</h2><svg viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div id="bands"></div>
 <button onclick="preset(0)">Flat</button><button onclick="preset(1)">Bass cut</button>
@@ -19,12 +19,35 @@ small{color:#94a3b8}label{display:block;margin:10px 0}
 <script>
 const bands=document.querySelector('#bands'), vals=[0,0,0,0,0], hz=[60,230,910,3600,14000];
 for(let i=0;i<5;i++){let l=document.createElement('label');l.innerHTML=hz[i]+' Hz <b id="v'+i+'">0 dB</b><input type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
-function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+70*j)+','+(55-g*3)).join(' '))}
+function change(i,v){if(loaded)dirty();vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+70*j)+','+(55-g*3)).join(' '))}
 function preset(n){(n?[-6,-6,0,0,0]:[0,0,0,0,0]).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
-async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;o.bands.forEach((v,i)=>change(i,v/100))}
-async function save(){let body='enabled='+el('enabled').checked+'\ntakeover='+el('enabled').checked+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';let r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});el('msg').textContent=r.ok?'Saved':'Save failed'}
-async function refreshStatus(){try{el('status').textContent=await(await fetch('/api/status')).text()}catch(e){el('status').textContent='Disconnected'}}
+let loaded=false, pendingEdits=false, saving=false;
+function displayState(label,kind,hint){el('status').textContent=label;el('status').dataset.kind=kind;el('hint').textContent=hint}
+function dirty(){pendingEdits=true;displayState('Unsaved changes','pending','Press Save settings to apply changes.')}
+async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
+async function save(){
+  saving=true;displayState('Applying settings','pending','Waiting for the audio bridge.');
+  try {
+    let body='enabled='+el('enabled').checked+'\ntakeover='+el('enabled').checked+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';
+    let r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});
+    if(!r.ok) throw Error('Save failed');
+    pendingEdits=false;el('msg').textContent='Saved';saving=false;await refreshStatus();
+  } catch(e){saving=false;el('msg').textContent='Save failed';displayState('Save failed','error','Check the connection and try again.')}
+}
+async function refreshStatus(){
+  if(pendingEdits||saving)return;
+  try{
+    let r=await fetch('/api/status');if(!r.ok)throw Error();
+    let status=await r.text();
+    if(status.startsWith('EQ active')) displayState('EQ active','active',status);
+    else if(status==='EQ disabled') displayState('EQ disabled','','Enable EQ and save settings to start.');
+    else if(status.includes('Waiting')) displayState('Waiting for Spotify','pending','Play a track in Spotify to attach EQ.');
+    else if(status.includes('stopped')||status.includes('ERR')) displayState('EQ unavailable','error',status);
+    else if(status.includes('retry')||status.includes('exited')) displayState('Retrying audio bridge','pending',status);
+    else displayState('Starting EQ','pending',status);
+  }catch(e){displayState('Disconnected','error','Unable to reach the daemon.')}
+}
 async function listPresets(){let r=await fetch('/api/presets');let names=await r.json();el('presets').replaceChildren(...names.map(n=>new Option(n,n)))}
 async function presetAction(action){let name=el('name').value.trim(), selected=el('presets').value||'';let body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',');let r=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});if(!r.ok){el('msg').textContent='Preset operation failed';return}if(action==='load'){let v=(await r.text()).split(',');v.forEach((g,i)=>change(i,Number(g)/100))}await listPresets()}
 load();listPresets();refreshStatus();setInterval(refreshStatus,3000);
@@ -87,7 +110,11 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
             let body = request.split_once("\r\n\r\n").map(|p| p.1).unwrap_or("");
             match settings::Settings::parse(body) {
                 Ok(s) if settings::save(path, &s).is_ok() => {
-                    shared.lock().unwrap().0 = s;
+                    let mut state = shared.lock().unwrap();
+                    if state.0 != s {
+                        state.1 = if s.enabled { "Applying EQ settings".into() } else { "EQ disabled".into() };
+                        state.0 = s;
+                    }
                     ("200 OK", "text/plain", "Saved".into())
                 }
                 _ => ("400 Bad Request", "text/plain", "Invalid settings or save failed".into()),
