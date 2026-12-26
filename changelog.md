@@ -1,5 +1,10 @@
 # WaveletRust changelog
 
+## v0.1.5
+
+- Clear inherited Android socket variables before starting the audio bridge.
+- Stop retrying after repeated bridge failures.
+
 ## v0.1.4
 
 - Enable EQ automatically requests AudioFX control.

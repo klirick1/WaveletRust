@@ -1,6 +1,6 @@
 {
-  "version": "v0.1.4",
-  "versionCode": 5,
-  "zipUrl": "https://github.com/klirick1/WaveletRust/releases/download/v0.1.4/WaveletRust-magisk-v0.1.4.zip",
+  "version": "v0.1.5",
+  "versionCode": 6,
+  "zipUrl": "https://github.com/klirick1/WaveletRust/releases/download/v0.1.5/WaveletRust-magisk-v0.1.5.zip",
   "changelog": "https://raw.githubusercontent.com/klirick1/WaveletRust/main/changelog.md"
 }

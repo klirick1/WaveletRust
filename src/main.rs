@@ -161,9 +161,11 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
     let mut last_target = None;
     let mut retry = Retry::default();
     let mut last_error = String::new();
+    let mut bridge_failures = 0u32;
     let mut debounce = SessionDebounce::default();
     while !STOP.load(Ordering::Relaxed) {
         let config = shared.lock().unwrap().0.clone();
+        if !config.enabled { bridge_failures = 0; retry.reset(); }
         let sessions = if config.enabled {
             Command::new("dumpsys").arg("media.audio_flinger").output().ok()
                 .filter(|o| o.status.success())
@@ -173,6 +175,7 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
         let next = debounce.update(sessions.first().copied(), config.enabled);
         if next != last_target {
             retry.reset();
+            bridge_failures = 0;
             last_error.clear();
             last_target = next;
         }
@@ -184,11 +187,14 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
                 attached = None;
                 last_error = "Bridge exited; retrying".into();
                 retry.fail();
+                bridge_failures = bridge_failures.saturating_add(1);
             }
         }
         let status = if !config.enabled { "EQ disabled".to_owned() }
         else if let Some(id) = next {
-            if attached.is_none() && retry.ready() {
+            if attached.is_none() && bridge_failures >= 3 {
+                "Bridge stopped after repeated failures; disable and re-enable EQ to retry".into()
+            } else if attached.is_none() && retry.ready() {
                 let result = (|| -> io::Result<Bridge> {
                     let mut b = Bridge::start(path, Some(id), config.takeover)?;
                     let caps = b.capabilities()?;
@@ -209,7 +215,7 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
                 })();
                 match result {
                     Ok(b) => { retry.reset(); attached = Some((id, config.clone(), b)); format!("EQ active on session {id}") }
-                    Err(e) => { last_error = format!("Session {id}: {e}"); retry.fail(); last_error.clone() },
+                    Err(e) => { bridge_failures = bridge_failures.saturating_add(1); last_error = format!("Session {id}: {e}"); retry.fail(); last_error.clone() },
                 }
             } else if attached.is_some() { format!("EQ active on session {id}") }
             else { last_error.clone() }
