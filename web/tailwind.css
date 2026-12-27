@@ -14,6 +14,14 @@
   .action { @apply rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50; }
   .field { @apply min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 text-slate-100; }
   .state { @apply rounded-lg bg-line p-3; }
+  .eq-switch {
+    @apply relative h-7 w-12 cursor-pointer appearance-none rounded-full bg-line transition-colors checked:bg-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+  .eq-switch::after {
+    content: "";
+    @apply absolute top-1 left-1 h-5 w-5 rounded-full bg-slate-100 transition-transform;
+  }
+  .eq-switch:checked::after { @apply translate-x-5; }
   .state[data-kind="active"] { @apply text-green-300; }
   .state[data-kind="pending"] { @apply text-amber-200; }
   .state[data-kind="error"] { @apply text-red-300; }

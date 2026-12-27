@@ -1,1 +1,1 @@
-d4c65387441c6ad5b4bfefc89accdac0e61e288bb6cdc4e2eb231543407071ab  WaveletRust-magisk-v0.1.13.zip
+7b33e6720692e49f573aac72c4669747b3588c374e3bc4de07e930281fc9eb60  WaveletRust-magisk-v0.1.15.zip

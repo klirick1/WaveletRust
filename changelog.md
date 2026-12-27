@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.15
+
+- Move session status and EQ toggle into the sticky header.
+
 ## v0.1.8
 
 - Add signed update checks and Magisk installation from the dashboard.
@@ -48,6 +52,10 @@
 
 - Replace the five-band Android Equalizer bridge with Dynamics Processing 31-band pre-EQ, with logarithmic cutoffs from 20 Hz to 20 kHz.
 - Migrate legacy five-band settings and presets to the nearest cutoff.
+
+## v0.1.14
+
+- Keep the dashboard header and process metrics visible while scrolling.
 
 ## v0.1.13
 

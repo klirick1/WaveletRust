@@ -5,15 +5,18 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <title>WaveletRust</title><link rel="stylesheet" href="/dashboard.css">
 <body class="min-h-screen bg-canvas font-sans text-slate-200">
 <main class="mx-auto max-w-2xl space-y-4 p-5">
-<header class="flex flex-wrap items-center justify-between gap-3">
+<header class="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 bg-canvas py-3 shadow-lg">
 <h1 class="text-3xl font-bold">WaveletRust</h1>
 <div class="flex gap-2 text-sm" aria-label="WaveletRust process usage">
 <div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">RAM Usage</span> <b id="ram-usage">—</b></div>
 <div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">CPU Usage</span> <b id="cpu-usage">—</b></div>
+</div>
+<label class="flex items-center gap-3 text-sm font-medium">EQ
+<input type="checkbox" role="switch" id="enabled" class="eq-switch" aria-label="Enable EQ" onchange="applySettings()"></label>
+<div class="w-full">
+<p id="status" class="state text-sm" role="status" aria-live="polite">Loading</p>
+<small id="hint" class="text-muted"></small>
 </div></header>
-<section class="panel"><b>Session status</b><p id="status" class="state my-3" role="status" aria-live="polite">Loading</p><small id="hint" class="text-muted"></small></section>
-<section class="panel"><label><input type="checkbox" id="enabled" class="accent-accent" onchange="applySettings()"> Enable EQ</label>
-<small class="text-muted">Enable EQ automatically requests AudioFX control while EQ is active.</small></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div class="space-y-3" id="bands"></div>
 <button class="action" onclick="preset(0)">Flat</button><button class="action" onclick="preset(1)">Bass cut</button>
 <p id="msg" role="status" aria-live="polite"></p></section>
