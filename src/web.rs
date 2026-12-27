@@ -4,7 +4,6 @@ use std::{io::{Read, Write}, net::{TcpListener, TcpStream}, path::PathBuf, time:
 const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WaveletRust</title><link rel="stylesheet" href="/dashboard.css">
 <body class="min-h-screen bg-canvas font-sans text-slate-200">
-<main class="mx-auto max-w-2xl space-y-4 p-5">
 <header class="dashboard-header">
 <h1 class="text-2xl font-bold">WaveletRust</h1>
 <label class="eq-control">EQ
@@ -16,6 +15,7 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <div class="status-row"><p id="status" class="state text-sm" role="status" aria-live="polite">Loading</p>
 <small id="hint" class="text-muted" hidden></small></div>
 </header>
+<main class="mx-auto max-w-2xl space-y-4 p-5">
 <div class="header-space" aria-hidden="true"></div>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg>
 <label class="block text-sm" for="preamp">Preamp Gain <b id="preamp-value">0.0 dB</b></label>
@@ -53,9 +53,9 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 const bands=document.querySelector('#bands'), vals=Array(31).fill(0), hz=Array.from({length:31},(_,i)=>20*Math.pow(1000,i/30));
 const bandRows=[];
 const groups=[
-  {name:'Bass',range:'20–252 Hz',end:12},
+  {name:'Low',range:'20–252 Hz',end:12},
   {name:'Mid',range:'317–2,518 Hz',end:22},
-  {name:'Treble',range:'3,170–20,000 Hz',end:31}
+  {name:'High',range:'3,170–20,000 Hz',end:31}
 ];
 let groupIndex=0;
 const groupTracks=groups.map((group,index)=>{
@@ -71,19 +71,19 @@ const groupTracks=groups.map((group,index)=>{
 for(let i=0;i<31;i++){
   while(i>=groups[groupIndex].end)groupIndex++;
   let row=document.createElement('div');row.className='band-item text-sm';
-  row.innerHTML=Number(hz[i].toPrecision(4))+' Hz <b id="v'+i+'">0 dB</b><div class="eq-track"><div class="eq-fill"></div><div class="eq-knob" role="slider" tabindex="0" aria-label="'+Number(hz[i].toPrecision(4))+' Hz gain" aria-valuemin="-15" aria-valuemax="15" aria-valuenow="0"></div></div>';
+  row.innerHTML='<div class="band-track eq-track"><div class="eq-knob" role="slider" tabindex="0" aria-orientation="vertical" aria-label="'+Number(hz[i].toPrecision(4))+' Hz gain" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0"></div></div><div class="band-frequency">'+Number(hz[i].toPrecision(4))+' Hz</div><b id="v'+i+'">0 dB</b>';
   groupTracks[groupIndex].append(row);bandRows.push(row);
   const track=row.querySelector('.eq-track'), knob=row.querySelector('.eq-knob');
-  let pointer=null, startX=0, startValue=0;
+  let pointer=null, startY=0, startValue=0;
   knob.addEventListener('pointerdown',e=>{
     if(pointer!==null||e.button!==0)return;
-    pointer=e.pointerId;startX=e.clientX;startValue=vals[i];
+    pointer=e.pointerId;startY=e.clientY;startValue=vals[i];
     knob.setPointerCapture(pointer);
   });
   knob.addEventListener('pointermove',e=>{
     if(e.pointerId!==pointer)return;
-    const travel=track.clientWidth-knob.offsetWidth;
-    if(travel>0)change(i,Math.round(Math.max(-15,Math.min(15,startValue+(e.clientX-startX)*30/travel))*10)/10);
+    const travel=track.clientHeight-knob.offsetHeight;
+    if(travel>0)change(i,Math.round(Math.max(-12,Math.min(12,startValue+(startY-e.clientY)*24/travel))*10)/10);
   });
   const finish=e=>{if(e.pointerId===pointer)pointer=null};
   knob.addEventListener('pointerup',finish);
@@ -93,11 +93,11 @@ for(let i=0;i<31;i++){
     const delta={ArrowLeft:-0.1,ArrowDown:-0.1,ArrowRight:0.1,ArrowUp:0.1,PageDown:-1,PageUp:1};
     if(!(e.key in delta)&&e.key!=='Home'&&e.key!=='End')return;
     e.preventDefault();
-    const v=e.key==='Home'?-15:e.key==='End'?15:vals[i]+delta[e.key];
-    change(i,Math.round(Math.max(-15,Math.min(15,v))*10)/10);
+    const v=e.key==='Home'?-12:e.key==='End'?12:vals[i]+delta[e.key];
+    change(i,Math.round(Math.max(-12,Math.min(12,v))*10)/10);
   });
 }
-function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';const knob=bandRows[i].querySelector('.eq-knob');knob.style.setProperty('--position',((Number(v)+15)/30*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',Number(v).toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
+function change(i,v){v=Math.max(-12,Math.min(12,Number(v)));vals[i]=v;document.querySelector('#v'+i).textContent=v.toFixed(1)+' dB';const knob=bandRows[i].querySelector('.eq-knob');knob.style.setProperty('--position',((v+12)/24*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',v.toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
 function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
 // Keep the range input as the value source and keyboard-accessible slider.

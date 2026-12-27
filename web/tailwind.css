@@ -14,8 +14,12 @@
   .action { @apply rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50; }
   .field { @apply block w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 text-slate-100; }
   .panel .field { @apply mb-3; }
-  .dashboard-header { @apply fixed top-0 z-50 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 bg-canvas py-2 shadow-lg;
-    width: min(calc(100% - 2.5rem), 39.5rem);
+  .dashboard-header { @apply fixed top-0 z-50 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 bg-canvas py-2 shadow-lg;
+    left: 0;
+    right: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding-inline: max(1.25rem, calc((100% - 42rem) / 2 + 1.25rem));
     top: env(safe-area-inset-top, 0px);
   }
   .header-space { height: var(--header-height, 10rem); }
@@ -50,7 +54,16 @@
   .eq-group[open] summary::after { content: "▾"; }
   .eq-group summary small { @apply text-xs font-normal text-muted; }
   .band-strip { @apply mt-3 flex gap-3 overflow-x-auto pb-2; }
-  .band-item { @apply shrink-0 rounded-lg bg-panel p-3; width: 9rem; }
+  .band-item { @apply flex shrink-0 flex-col items-center gap-1 rounded-lg bg-panel p-2 text-center; width: 4.75rem; }
+  .band-frequency { @apply whitespace-nowrap text-xs text-muted; }
+  .band-track { width: 2.75rem !important; height: 9rem !important; touch-action: pan-x pan-y; }
+  .band-track::before { inset: 0 auto 0 50% !important; width: 0.375rem; height: auto !important; transform: translateX(-50%) !important; }
+  .band-track .eq-knob {
+    left: 50% !important;
+    top: calc((100% - var(--knob-size)) * (100% - var(--position, 50%)) / 100%) !important;
+    transform: translateX(-50%) !important;
+    cursor: ns-resize !important;
+  }
   .eq-track {
     @apply relative h-8 w-full;
     --knob-size: 1.25rem;

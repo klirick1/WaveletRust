@@ -1,5 +1,11 @@
 # WaveletRust changelog
 
+## v0.1.22
+
+- Fix header positioning and use vertical EQ sliders in Low, Mid and High groups.
+- Limit EQ sliders to ±12 dB.
+- Add experimental Dynamic Boost gain mapping with EQ headroom and a limiter.
+
 ## v0.1.21
 
 - Keep the dashboard header fixed while scrolling.

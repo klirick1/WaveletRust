@@ -1,7 +1,7 @@
 id=wavelet_rust
 name=WaveletRust
-version=v0.1.21
-versionCode=22
+version=v0.1.22
+versionCode=23
 author=klirick1
 description=Local media equalizer service and web dashboard for compatible ARM64 Android ROMs.
 updateJson=https://raw.githubusercontent.com/klirick1/WaveletRust/main/update.json

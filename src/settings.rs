@@ -18,7 +18,12 @@ pub type Shared = Arc<Mutex<(Settings, String)>>;
 
 impl Settings {
     pub fn channel_gains(&self) -> (i16, i16) {
-        (self.preamp - self.balance.max(0), self.preamp + self.balance.min(0))
+        // Conservative boost curve. Reserve headroom for positive EQ bands.
+        const BOOST_MB: [i16; 11] = [0, 160, 310, 470, 600, 600, 600, 600, 600, 600, 600];
+        let boost = BOOST_MB[usize::from(self.effects[3].min(10))];
+        let headroom = if boost > 0 { self.bands.iter().copied().max().unwrap_or(0).max(0) } else { 0 };
+        let gain = (self.preamp + boost - headroom).clamp(-1500, 600);
+        (gain - self.balance.max(0), gain + self.balance.min(0))
     }
 
     pub fn parse(text: &str) -> io::Result<Self> {
@@ -56,7 +61,7 @@ impl Settings {
                     } else {
                         s.bands = values.try_into().map_err(|_| bad())?;
                     }
-                    if s.bands.iter().any(|v| !(-1500..=1500).contains(v)) { return Err(bad()); }
+                    if s.bands.iter().any(|v| !(-1200..=1200).contains(v)) { return Err(bad()); }
                 }
                 _ => return Err(bad()),
             }
@@ -117,5 +122,15 @@ mod tests {
         assert_eq!(Settings::parse("effects=1,2,3,4,5").unwrap().effects, [1,2,3,4,5]);
         assert!(Settings::parse("effects=0,0,0,0,11").is_err());
         assert!(Settings::parse("effects=1,2").is_err());
+    }
+    #[test]
+    fn dynamic_boost_respects_gain_limits_and_eq_headroom() {
+        let mut s = Settings::default();
+        s.effects[3] = 3;
+        assert_eq!(s.channel_gains(), (470, 470));
+        s.bands[0] = 300;
+        assert_eq!(s.channel_gains(), (170, 170));
+        s.effects[3] = 10;
+        assert_eq!(s.channel_gains(), (300, 300));
     }
 }

@@ -80,9 +80,10 @@ public final class EqualizerBridge {
                             ambience.setPreset(presets[fx[1]]);
                             if (ambience.setEnabled(true) != 0) throw new IllegalStateException("ambience failed");
                         }
-                        float boost = fx[3] * 0.6f;
+                        // Dynamic gain is applied by the controller. Keep the
+                        // output limiter enabled without adding make-up gain.
                         dp.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(
-                            true, fx[3] > 0, 0, 1f, 60f, 10f, -1f - boost, boost));
+                            true, true, 0, 1f, 60f, 10f, -1f, 0f));
                     } else if (parts[0].equals("gain") && parts.length == 3) {
                         int left = Integer.parseInt(parts[1]);
                         int right = Integer.parseInt(parts[2]);
