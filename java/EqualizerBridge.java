@@ -3,40 +3,10 @@ package org.waveletrust;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Virtualizer;
 import android.media.audiofx.PresetReverb;
-import java.io.FileOutputStream;
-import java.io.OutputStreamWriter;
-import java.io.IOException;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 public final class EqualizerBridge {
-    private static void diagnostic(String name, String value) {
-        // Keep the latest value per metric. Do not emit unsolicited protocol output.
-        try (OutputStreamWriter out = new OutputStreamWriter(new FileOutputStream(
-                "/data/adb/wavelet-rust/dsp-" + name + ".txt"), "UTF-8")) {
-            out.write(value + "\n");
-        } catch (IOException | SecurityException ignored) {
-            // Diagnostics must not interrupt audio processing.
-        }
-    }
-    private static void logGainReadback(DynamicsProcessing dp) {
-        try {
-            diagnostic("gain", "DSP gain L=" + dp.getInputGainByChannelIndex(0)
-                + " dB R=" + dp.getInputGainByChannelIndex(1) + " dB");
-        } catch (RuntimeException e) {
-            diagnostic("gain", "Readback unavailable: " + e.getClass().getSimpleName());
-        }
-    }
-
-    private static void logLimiterReadback(DynamicsProcessing dp) {
-        try {
-            DynamicsProcessing.Limiter limiter = dp.getLimiterByChannelIndex(0);
-            diagnostic("limiter", "DSP limiter enabled=" + limiter.isEnabled()
-                + " threshold=" + limiter.getThreshold() + " dB");
-        } catch (RuntimeException e) {
-            diagnostic("limiter", "Readback unavailable: " + e.getClass().getSimpleName());
-        }
-    }
     // Android effects are approximations of FxSound's DSP. Keep the user's
     // 0..10 controls while mapping each to the available Android parameter.
     private static final short[] AMBIENCE_PRESETS = {
@@ -132,14 +102,12 @@ public final class EqualizerBridge {
                         // output limiter enabled without adding make-up gain.
                         dp.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(
                             true, true, 0, 1f, 60f, 10f, -1f, 0f));
-                        logLimiterReadback(dp);
                     } else if (parts[0].equals("gain") && parts.length == 3) {
                         int left = Integer.parseInt(parts[1]);
                         int right = Integer.parseInt(parts[2]);
                         if (left < -4000 || left > 2000 || right < -4000 || right > 2000) throw new IllegalArgumentException();
                         dp.setInputGainbyChannel(0, left / 100.0f);
                         dp.setInputGainbyChannel(1, right / 100.0f);
-                        logGainReadback(dp);
                     } else if (parts[0].equals("preamp") && parts.length == 2) {
                         int mb = Integer.parseInt(parts[1]);
                         if (mb < -2000 || mb > 2000) throw new IllegalArgumentException();

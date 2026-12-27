@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.28
+
+- Remove temporary DSP gain and limiter diagnostic file writes.
+
 ## v0.1.27
 
 - Save the latest DSP gain and limiter readback to local diagnostic files when Android logd is unavailable.
