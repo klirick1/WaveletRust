@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.26
+
+- Log gain and limiter readback from the active Dynamics Processing instance for diagnostics.
+
 ## v0.1.25
 
 - Start with Low, Mid, High and Audio Settings collapsed.
