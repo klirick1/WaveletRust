@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.27
+
+- Save the latest DSP gain and limiter readback to local diagnostic files when Android logd is unavailable.
+
 ## v0.1.26
 
 - Log gain and limiter readback from the active Dynamics Processing instance for diagnostics.

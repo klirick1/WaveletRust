@@ -3,27 +3,38 @@ package org.waveletrust;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Virtualizer;
 import android.media.audiofx.PresetReverb;
-import android.util.Log;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.io.IOException;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 public final class EqualizerBridge {
+    private static void diagnostic(String name, String value) {
+        // Keep the latest value per metric. Do not emit unsolicited protocol output.
+        try (OutputStreamWriter out = new OutputStreamWriter(new FileOutputStream(
+                "/data/adb/wavelet-rust/dsp-" + name + ".txt"), "UTF-8")) {
+            out.write(value + "\n");
+        } catch (IOException | SecurityException ignored) {
+            // Diagnostics must not interrupt audio processing.
+        }
+    }
     private static void logGainReadback(DynamicsProcessing dp) {
         try {
-            Log.i("WaveletRust", "DSP gain L=" + dp.getInputGainByChannelIndex(0)
+            diagnostic("gain", "DSP gain L=" + dp.getInputGainByChannelIndex(0)
                 + " dB R=" + dp.getInputGainByChannelIndex(1) + " dB");
         } catch (RuntimeException e) {
-            Log.w("WaveletRust", "DSP gain readback unavailable: " + e.getClass().getSimpleName());
+            diagnostic("gain", "Readback unavailable: " + e.getClass().getSimpleName());
         }
     }
 
     private static void logLimiterReadback(DynamicsProcessing dp) {
         try {
             DynamicsProcessing.Limiter limiter = dp.getLimiterByChannelIndex(0);
-            Log.i("WaveletRust", "DSP limiter enabled=" + limiter.isEnabled()
+            diagnostic("limiter", "DSP limiter enabled=" + limiter.isEnabled()
                 + " threshold=" + limiter.getThreshold() + " dB");
         } catch (RuntimeException e) {
-            Log.w("WaveletRust", "DSP limiter readback unavailable: " + e.getClass().getSimpleName());
+            diagnostic("limiter", "Readback unavailable: " + e.getClass().getSimpleName());
         }
     }
     // Android effects are approximations of FxSound's DSP. Keep the user's
