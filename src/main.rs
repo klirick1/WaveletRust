@@ -6,6 +6,7 @@ mod detector;
 mod settings;
 mod presets;
 mod web;
+mod metrics;
 mod update;
 
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -186,8 +187,23 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
             last_error.clear();
             last_target = next;
         }
-        if attached.as_ref().map(|(id, s, _)| (*id, s)) != next.map(|id| (id, &config)) {
+        if attached.as_ref().map(|(id, _, _)| *id) != next {
             attached = None;
+        }
+        if let Some((id, previous, bridge)) = attached.as_mut() {
+            if *previous != config {
+                let result = config.bands.iter().enumerate()
+                    .filter(|(i, gain)| previous.bands[*i] != **gain)
+                    .try_for_each(|(i, gain)| bridge.command(&format!("band {i} {gain}")));
+                if result.is_ok() {
+                    *previous = config.clone();
+                } else {
+                    last_error = format!("Session {id}: failed to apply gain");
+                    attached = None;
+                    retry.fail();
+                    bridge_failures = bridge_failures.saturating_add(1);
+                }
+            }
         }
         if let Some((_, _, b)) = attached.as_mut() {
             if !matches!(b.child.try_wait(), Ok(None)) {
@@ -230,6 +246,7 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
         shared.lock().unwrap().1 = status;
         for _ in 0..30 {
             if STOP.load(Ordering::Relaxed) { break; }
+            if shared.lock().unwrap().0 != config { break; }
             std::thread::sleep(Duration::from_millis(100));
         }
     }

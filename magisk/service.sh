@@ -8,4 +8,4 @@ while [ "$(getprop sys.boot_completed)" != "1" ]; do
     sleep 2
 done
 cd / || exit 1
-exec "$MODDIR/bin/wavelet-native-controller" --dashboard "$DATA/wavelet.conf" "$MODDIR/bin/waveletrust-audio-bridge" --safe-start >/dev/null 2>&1
+exec "$MODDIR/bin/wavelet-native-controller" --dashboard "$DATA/wavelet.conf" "$MODDIR/bin/waveletrust-audio-bridge" >/dev/null 2>&1

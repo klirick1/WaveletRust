@@ -49,3 +49,8 @@
 - Replace the five-band Android Equalizer bridge with Dynamics Processing 31-band pre-EQ, with logarithmic cutoffs from 20 Hz to 20 kHz.
 - Migrate legacy five-band settings and presets to the nearest cutoff.
 
+## v0.1.12
+
+- Apply EQ switches, sliders and loaded presets automatically and persist settings across daemon restarts.
+- Display system RAM and CPU usage in the dashboard header.
+

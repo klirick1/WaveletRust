@@ -5,12 +5,18 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <title>WaveletRust</title><link rel="stylesheet" href="/dashboard.css">
 <body class="min-h-screen bg-canvas font-sans text-slate-200">
 <main class="mx-auto max-w-2xl space-y-4 p-5">
-<h1 class="text-3xl font-bold">WaveletRust</h1><section class="panel"><b>Session status</b><p id="status" class="state my-3" role="status" aria-live="polite">Loading</p><small id="hint" class="text-muted"></small></section>
-<section class="panel"><label><input type="checkbox" id="enabled" onchange="dirty()"> Enable EQ</label>
+<header class="flex flex-wrap items-center justify-between gap-3">
+<h1 class="text-3xl font-bold">WaveletRust</h1>
+<div class="flex gap-2 text-sm" aria-label="System usage">
+<div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">RAM Usage</span> <b id="ram-usage">—</b></div>
+<div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">CPU Usage</span> <b id="cpu-usage">—</b></div>
+</div></header>
+<section class="panel"><b>Session status</b><p id="status" class="state my-3" role="status" aria-live="polite">Loading</p><small id="hint" class="text-muted"></small></section>
+<section class="panel"><label><input type="checkbox" id="enabled" class="accent-accent" onchange="applySettings()"> Enable EQ</label>
 <small class="text-muted">Enable EQ automatically requests AudioFX control while EQ is active.</small></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div class="space-y-3" id="bands"></div>
 <button class="action" onclick="preset(0)">Flat</button><button class="action" onclick="preset(1)">Bass cut</button>
-<button class="action" onclick="save()">Save settings</button><p id="msg"></p></section>
+<p id="msg" role="status" aria-live="polite"></p></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2><select class="field" id="presets"></select><input class="field" id="name" maxlength="32" placeholder="Preset name">
 <button class="action" onclick="presetAction('save')">Save / replace</button><button class="action" onclick="presetAction('load')">Load</button>
 <button class="action" onclick="presetAction('rename')">Rename</button><button class="action" onclick="presetAction('delete')">Delete</button></section>
@@ -21,21 +27,37 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <script>
 const bands=document.querySelector('#bands'), vals=Array(31).fill(0), hz=Array.from({length:31},(_,i)=>20*Math.pow(1000,i/30));
 for(let i=0;i<31;i++){let l=document.createElement('label');l.className='block text-sm';l.innerHTML=Number(hz[i].toPrecision(4))+' Hz <b id="v'+i+'">0 dB</b><input class="block w-full accent-accent" type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
-function change(i,v){if(loaded)dirty();vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '))}
+function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
 function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
 let loaded=false, pendingEdits=false, saving=false;
 function displayState(label,kind,hint){el('status').textContent=label;el('status').dataset.kind=kind;el('hint').textContent=hint}
 function dirty(){pendingEdits=true;displayState('Unsaved changes','pending','Press Save settings to apply changes.')}
 async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
-async function save(){
+let timer, sending=false, revision=0, sent=0;
+function queueSettings(){revision++;pendingEdits=true;clearTimeout(timer);timer=setTimeout(applySettings,75)}
+async function applySettings(){
+  clearTimeout(timer);
+  if(sending)return;
+  if(revision===sent)revision++;
+  sending=true;const current=revision;
   saving=true;displayState('Applying settings','pending','Waiting for the audio bridge.');
   try {
     let body='enabled='+el('enabled').checked+'\ntakeover='+el('enabled').checked+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';
     let r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});
     if(!r.ok) throw Error('Save failed');
-    pendingEdits=false;el('msg').textContent='Saved';saving=false;await refreshStatus();
-  } catch(e){saving=false;el('msg').textContent='Save failed';displayState('Save failed','error','Check the connection and try again.')}
+    sent=current;pendingEdits=revision!==sent;el('msg').textContent='Applied automatically';
+  } catch(e){el('msg').textContent='Apply failed';displayState('Apply failed','error','Check the connection and change a setting to retry.')}
+  finally{saving=false;sending=false;if(revision!==current)queueSettings();else if(!pendingEdits)await refreshStatus()}
+}
+function dirty(){queueSettings()}
+async function refreshMetrics(){
+  try{
+    let r=await fetch('/api/metrics');if(!r.ok)throw Error();
+    let m=await r.json();
+    el('ram-usage').textContent=m.ram?(m.ram.usedKiB/1048576).toFixed(1)+' / '+(m.ram.totalKiB/1048576).toFixed(1)+' GiB':'—';
+    el('cpu-usage').textContent=m.cpuPercent==null?'—':m.cpuPercent.toFixed(1)+'%';
+  }catch(e){el('ram-usage').textContent='—';el('cpu-usage').textContent='—'}
 }
 async function refreshStatus(){
   if(pendingEdits||saving)return;
@@ -85,6 +107,7 @@ if(!localDashboard){
 }
 fetch('/api/update/version').then(r=>r.text()).then(v=>el('version').textContent='Installed '+v).catch(()=>{});
 load();listPresets();refreshStatus();setInterval(refreshStatus,3000);
+refreshMetrics();setInterval(refreshMetrics,3000);
 </script></main></body>"##;
 
 fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Result<()> {
@@ -137,6 +160,7 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
             else { ("500 Internal Server Error", "text/plain", "Start failed".into()) }
         }
         "GET /dashboard.css HTTP/1.1" => ("200 OK", "text/css", include_str!("../assets/dashboard.css").to_owned()),
+        "GET /api/metrics HTTP/1.1" => ("200 OK", "application/json", crate::metrics::json()),
         "GET /api/status HTTP/1.1" => ("200 OK", "text/plain", shared.lock().unwrap().1.clone()),
         "GET /api/settings HTTP/1.1" => {
             let s = &shared.lock().unwrap().0;
