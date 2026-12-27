@@ -1,5 +1,10 @@
 # WaveletRust changelog
 
+## v0.1.18
+
+- Combine built-in and saved presets into one grouped selector with instant application.
+- Compact the header while scrolling and restrict preset management to saved presets.
+
 ## v0.1.17
 
 - Compact the dashboard header and simplify EQ session status.

@@ -19,13 +19,14 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div class="space-y-3" id="bands"></div>
 <p id="msg" role="status" aria-live="polite"></p></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2>
-<label class="block text-sm" for="builtin">Built-in presets</label>
-<select class="field" id="builtin" onchange="if(this.value!==''){preset(Number(this.value));this.value=''}">
-<option value="">Choose a built-in preset</option><option value="0">Flat</option><option value="1">Bass cut</option>
+<label class="block text-sm" for="presets">Preset</label>
+<select class="field" id="presets" onchange="selectPreset()">
+<option value="">Choose a preset</option>
+<optgroup label="Built-in"><option value="builtin:0">Flat</option><option value="builtin:1">Bass cut</option></optgroup>
 </select>
-<label class="block text-sm" for="presets">Saved presets</label><select class="field" id="presets"></select><input class="field" id="name" maxlength="32" placeholder="Preset name">
-<div class="button-row"><button class="action" onclick="presetAction('save')">Save / replace</button><button class="action" onclick="presetAction('load')">Load</button>
-<button class="action" onclick="presetAction('rename')">Rename</button><button class="action" onclick="presetAction('delete')">Delete</button></div></section>
+<input class="field" id="name" maxlength="32" placeholder="Preset name" aria-label="Preset name">
+<div class="button-row"><button class="action" onclick="presetAction('save')">Save / replace</button>
+<button class="action preset-select-action" onclick="presetAction('rename')" disabled>Rename</button><button class="action preset-select-action" onclick="presetAction('delete')" disabled>Delete</button></div></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Module update</h2><p id="version">Loading version</p>
 <div class="button-row"><button class="action" onclick="checkUpdate()">Check for update</button>
 <button class="action" id="install" onclick="installUpdate()" disabled>Install update</button></div>
@@ -110,8 +111,46 @@ async function refreshStatus(){
     else displayState('Starting EQ','pending',status);
   }catch(e){displayState('Disconnected','error','Unable to reach the daemon.')}
 }
-async function listPresets(){let r=await fetch('/api/presets');let names=await r.json();el('presets').replaceChildren(...names.map(n=>new Option(n,n)))}
-async function presetAction(action){let name=el('name').value.trim(), selected=el('presets').value||'';let body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',');let r=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});if(!r.ok){el('msg').textContent='Preset operation failed';return}if(action==='load'){let v=(await r.text()).split(',');v.forEach((g,i)=>change(i,Number(g)/100))}await listPresets()}
+function syncPresetButtons(){
+  const selected=el('presets').value.startsWith('saved:');
+  document.querySelectorAll('.preset-select-action').forEach(b=>b.disabled=!selected);
+}
+function selectPreset(){
+  const value=el('presets').value;syncPresetButtons();
+  if(value.startsWith('builtin:'))preset(Number(value.slice(8)));
+  else if(value.startsWith('saved:'))presetAction('load');
+}
+async function listPresets(){
+  const select=el('presets'), previous=select.value;
+  const placeholder=new Option('Choose a preset','');
+  const builtins=document.createElement('optgroup');builtins.label='Built-in';
+  builtins.append(new Option('Flat','builtin:0'),new Option('Bass cut','builtin:1'));
+  select.replaceChildren(placeholder,builtins);
+  try{
+    const r=await fetch('/api/presets');if(!r.ok)throw Error();
+    const names=await r.json();
+    if(names.length){
+      const saved=document.createElement('optgroup');saved.label='Saved';
+      saved.append(...names.map(n=>new Option(n,'saved:'+n)));select.append(saved);
+    }
+    if(Array.from(select.options).some(o=>o.value===previous))select.value=previous;
+  }catch(e){el('msg').textContent='Unable to load saved presets'}
+  syncPresetButtons();
+}
+async function presetAction(action){
+  const name=el('name').value.trim(), value=el('presets').value, selected=value.startsWith('saved:')?value.slice(6):'';
+  if(action!=='save'&&!selected)return;
+  const body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',');
+  try{
+    const r=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});
+    if(!r.ok)throw Error();
+    if(action==='load'){const v=(await r.text()).split(',');v.forEach((g,i)=>change(i,Number(g)/100));return}
+    await listPresets();
+    const next=action==='delete'?'':'saved:'+name;
+    if(Array.from(el('presets').options).some(o=>o.value===next))el('presets').value=next;
+    syncPresetButtons();el('name').value='';
+  }catch(e){el('msg').textContent='Preset operation failed'}
+}
 async function checkUpdate(){
   const msg=el('update-status');el('install').disabled=true;msg.textContent='Checking GitHub…';
   try {
@@ -152,6 +191,16 @@ async function installUpdate(){
   }catch(e){msg.textContent='Unable to start update';el('install').disabled=false}
 }
 const localDashboard=['127.0.0.1','localhost'].includes(location.hostname);
+let compact=false, scrollFrame=false;
+function updateHeader(){
+  scrollFrame=false;
+  const next=window.scrollY>(compact?32:100);
+  if(next!==compact){compact=next;document.querySelector('.dashboard-header').classList.toggle('compact',compact)}
+}
+window.addEventListener('scroll',()=>{
+  if(!scrollFrame){scrollFrame=true;requestAnimationFrame(updateHeader)}
+},{passive:true});
+updateHeader();
 if(!localDashboard){
   el('install').hidden=true;
   el('update-status').textContent='Install updates from the phone dashboard.';

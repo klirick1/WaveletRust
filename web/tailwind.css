@@ -19,6 +19,12 @@
   .process-metrics { @apply col-span-2 flex flex-wrap gap-2 text-sm; }
   .metric { @apply rounded-lg bg-panel px-2 py-1; }
   .status-row { @apply col-span-2 flex flex-wrap items-center gap-2; }
+  .dashboard-header.compact { @apply flex flex-wrap gap-1 py-1; }
+  .dashboard-header.compact h1 { @apply flex-1; }
+  .dashboard-header.compact h1 { @apply text-lg; }
+  .dashboard-header.compact .status-row { @apply gap-1; }
+  .dashboard-header.compact .metric, .dashboard-header.compact .state { @apply px-1 py-0.5 text-xs; }
+  .dashboard-header.compact #hint { @apply text-xs; }
   .state { @apply rounded-md bg-line px-2 py-1; }
   .button-row { @apply mt-3 flex flex-wrap gap-2; }
   .eq-switch {
