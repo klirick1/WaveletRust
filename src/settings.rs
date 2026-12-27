@@ -18,11 +18,11 @@ pub type Shared = Arc<Mutex<(Settings, String)>>;
 
 impl Settings {
     pub fn channel_gains(&self) -> (i16, i16) {
-        // Conservative boost curve. Reserve headroom for positive EQ bands.
-        const BOOST_MB: [i16; 11] = [0, 160, 310, 470, 600, 600, 600, 600, 600, 600, 600];
+        // FxSound-style Dynamic Boost curve, in millibels.
+        const BOOST_MB: [i16; 11] = [0, 160, 310, 470, 660, 1000, 1160, 1160, 1160, 1160, 1160];
         let boost = BOOST_MB[usize::from(self.effects[3].min(10))];
         let headroom = if boost > 0 { self.bands.iter().copied().max().unwrap_or(0).max(0) } else { 0 };
-        let gain = (self.preamp + boost - headroom).clamp(-1500, 600);
+        let gain = (self.preamp + boost - headroom).clamp(-1500, 1160);
         (gain - self.balance.max(0), gain + self.balance.min(0))
     }
 
@@ -131,6 +131,11 @@ mod tests {
         s.bands[0] = 300;
         assert_eq!(s.channel_gains(), (170, 170));
         s.effects[3] = 10;
-        assert_eq!(s.channel_gains(), (300, 300));
+        assert_eq!(s.channel_gains(), (860, 860));
+        s.bands = [0; 31];
+        for (level, expected) in [0, 160, 310, 470, 660, 1000, 1160, 1160, 1160, 1160, 1160].into_iter().enumerate() {
+            s.effects[3] = level as u8;
+            assert_eq!(s.channel_gains(), (expected, expected));
+        }
     }
 }

@@ -108,7 +108,12 @@ function makeThumbOnly(input){
   input.before(track);track.append(knob);
   input.classList.add('thumb-value');
   const min=Number(input.min), max=Number(input.max), step=Number(input.step)||1;
-  const sync=()=>knob.style.setProperty('--position',((Number(input.value)-min)/(max-min)*100)+'%');
+  const sync=()=>{
+    const position=((Number(input.value)-min)/(max-min)*100)+'%';
+    knob.style.setProperty('--position',position);
+    track.style.setProperty('--position',position);
+  };
+  if(input.id.startsWith('fx'))track.classList.add('effect-track');
   input.addEventListener('input',sync);
   input.syncThumb=sync;sync();
   let pointer=null, startX=0, startValue=0;

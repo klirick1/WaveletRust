@@ -7,11 +7,28 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 public final class EqualizerBridge {
+    // Android effects are approximations of FxSound's DSP. Keep the user's
+    // 0..10 controls while mapping each to the available Android parameter.
+    private static final short[] AMBIENCE_PRESETS = {
+        PresetReverb.PRESET_NONE, PresetReverb.PRESET_SMALLROOM,
+        PresetReverb.PRESET_SMALLROOM, PresetReverb.PRESET_MEDIUMROOM,
+        PresetReverb.PRESET_MEDIUMROOM, PresetReverb.PRESET_LARGEROOM,
+        PresetReverb.PRESET_LARGEROOM, PresetReverb.PRESET_MEDIUMHALL,
+        PresetReverb.PRESET_MEDIUMHALL, PresetReverb.PRESET_LARGEHALL,
+        PresetReverb.PRESET_LARGEHALL
+    };
+    private static final double[] CLARITY = {
+        0, 0.01, 0.04, 0.09, 0.16, 0.25, 0.36, 0.49, 0.64, 0.81, 1
+    };
     private static void applyBands(DynamicsProcessing dp, int[] bands, int clarity, int bass) {
         for (int i = 0; i < 31; i++) {
             double hz = cutoff(i);
-            double presence = Math.exp(-Math.pow(Math.log(hz / 3000.0) / 0.65, 2)) * clarity * 0.3;
-            double low = Math.exp(-Math.pow(Math.log(hz / 90.0) / 0.55, 2)) * bass * 0.6;
+            double presence = Math.exp(-Math.pow(Math.log(hz / 3000.0) / 0.65, 2)) * CLARITY[clarity] * 3.0;
+            // Approximate a 90 Hz, Q=2.5 peaking filter on the 31-band grid.
+            double ratio = hz / 90.0;
+            double q = 2.5;
+            double width = 1.0 / (1.0 + Math.pow(q * (ratio - 1.0 / ratio), 2));
+            double low = width * bass * 1.5;
             float gain = (float)Math.max(-15, Math.min(15, bands[i] / 100.0 + presence + low));
             dp.setPreEqBandAllChannelsTo(i, new DynamicsProcessing.EqBand(true, cutoff(i), gain));
         }
@@ -69,15 +86,16 @@ public final class EqualizerBridge {
                         if (fx[2] > 0) {
                             if (surround == null) surround = new Virtualizer(priority, session);
                             if (!surround.hasControl() || !surround.getStrengthSupported()) throw new IllegalStateException("surround unsupported");
-                            surround.setStrength((short)(fx[2] * 100));
+                            // Virtualizer strength is device-defined. Scale its
+                            // supported range from the FxSound slider position.
+                            surround.setStrength((short)Math.round(fx[2] * 100.0));
                             if (surround.setEnabled(true) != 0) throw new IllegalStateException("surround failed");
                         }
                         if (fx[1] == 0 && ambience != null) { ambience.setEnabled(false); ambience.release(); ambience = null; }
                         if (fx[1] > 0) {
                             if (ambience == null) ambience = new PresetReverb(priority, session);
                             if (!ambience.hasControl()) throw new IllegalStateException("ambience busy");
-                            short[] presets = {0,1,1,2,2,3,3,4,4,5,5};
-                            ambience.setPreset(presets[fx[1]]);
+                            ambience.setPreset(AMBIENCE_PRESETS[fx[1]]);
                             if (ambience.setEnabled(true) != 0) throw new IllegalStateException("ambience failed");
                         }
                         // Dynamic gain is applied by the controller. Keep the
@@ -87,7 +105,7 @@ public final class EqualizerBridge {
                     } else if (parts[0].equals("gain") && parts.length == 3) {
                         int left = Integer.parseInt(parts[1]);
                         int right = Integer.parseInt(parts[2]);
-                        if (left < -2700 || left > 600 || right < -2700 || right > 600) throw new IllegalArgumentException();
+                        if (left < -2700 || left > 1160 || right < -2700 || right > 1160) throw new IllegalArgumentException();
                         dp.setInputGainbyChannel(0, left / 100.0f);
                         dp.setInputGainbyChannel(1, right / 100.0f);
                     } else if (parts[0].equals("preamp") && parts.length == 2) {

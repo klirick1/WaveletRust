@@ -1,5 +1,12 @@
 # WaveletRust changelog
 
+## v0.1.23
+
+- Fix hidden slider inputs causing horizontal viewport overflow.
+- Keep the compact header within the viewport and show Audio Effects slider fill.
+- Map Dynamic Boost to the FxSound gain curve.
+- Refine Android approximations for Clarity, Ambience, Surround and Bass Boost.
+
 ## v0.1.22
 
 - Fix header positioning and use vertical EQ sliders in Low, Mid and High groups.
