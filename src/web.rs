@@ -16,6 +16,7 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <div class="status-row"><p id="status" class="state text-sm" role="status" aria-live="polite">Loading</p>
 <small id="hint" class="text-muted" hidden></small></div>
 </header>
+<div class="header-space" aria-hidden="true"></div>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg>
 <label class="block text-sm" for="preamp">Preamp Gain <b id="preamp-value">0.0 dB</b></label>
 <input class="block w-full accent-accent" type="range" id="preamp" min="-15" max="6" step="0.1" value="0" oninput="el('preamp-value').textContent=Number(this.value).toFixed(1)+' dB';if(loaded)queueSettings()">
@@ -50,10 +51,28 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <p id="update-status" role="status" aria-live="polite"></p></section>
 <script>
 const bands=document.querySelector('#bands'), vals=Array(31).fill(0), hz=Array.from({length:31},(_,i)=>20*Math.pow(1000,i/30));
+const bandRows=[];
+const groups=[
+  {name:'Bass',range:'20–252 Hz',end:12},
+  {name:'Mid',range:'317–2,518 Hz',end:22},
+  {name:'Treble',range:'3,170–20,000 Hz',end:31}
+];
+let groupIndex=0;
+const groupTracks=groups.map((group,index)=>{
+  const details=document.createElement('details');
+  details.className='eq-group';details.open=index===0;
+  const summary=document.createElement('summary');
+  summary.innerHTML='<span>'+group.name+'</span><small>'+group.range+'</small>';
+  const strip=document.createElement('div');
+  strip.className='band-strip';strip.setAttribute('aria-label',group.name+' equalizer bands');
+  details.append(summary,strip);bands.append(details);
+  return strip;
+});
 for(let i=0;i<31;i++){
-  let row=document.createElement('div');row.className='block text-sm';
+  while(i>=groups[groupIndex].end)groupIndex++;
+  let row=document.createElement('div');row.className='band-item text-sm';
   row.innerHTML=Number(hz[i].toPrecision(4))+' Hz <b id="v'+i+'">0 dB</b><div class="eq-track"><div class="eq-fill"></div><div class="eq-knob" role="slider" tabindex="0" aria-label="'+Number(hz[i].toPrecision(4))+' Hz gain" aria-valuemin="-15" aria-valuemax="15" aria-valuenow="0"></div></div>';
-  bands.append(row);
+  groupTracks[groupIndex].append(row);bandRows.push(row);
   const track=row.querySelector('.eq-track'), knob=row.querySelector('.eq-knob');
   let pointer=null, startX=0, startValue=0;
   knob.addEventListener('pointerdown',e=>{
@@ -78,7 +97,7 @@ for(let i=0;i<31;i++){
     change(i,Math.round(Math.max(-15,Math.min(15,v))*10)/10);
   });
 }
-function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';const knob=bands.children[i].querySelector('.eq-knob');knob.style.setProperty('--position',((Number(v)+15)/30*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',Number(v).toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
+function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';const knob=bandRows[i].querySelector('.eq-knob');knob.style.setProperty('--position',((Number(v)+15)/30*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',Number(v).toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
 function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
 // Keep the range input as the value source and keyboard-accessible slider.
@@ -281,6 +300,13 @@ async function installUpdate(){
   }catch(e){msg.textContent='Unable to start update';el('install').disabled=false}
 }
 const localDashboard=['127.0.0.1','localhost'].includes(location.hostname);
+const dashboardHeader=document.querySelector('.dashboard-header');
+function sizeHeaderSpace(){
+  document.documentElement.style.setProperty('--header-height',dashboardHeader.offsetHeight+'px');
+}
+if('ResizeObserver' in window) new ResizeObserver(sizeHeaderSpace).observe(dashboardHeader);
+window.addEventListener('resize',sizeHeaderSpace);
+sizeHeaderSpace();
 let compact=false, scrollFrame=false;
 function updateHeader(){
   scrollFrame=false;

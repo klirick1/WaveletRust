@@ -1,5 +1,11 @@
 # WaveletRust changelog
 
+## v0.1.21
+
+- Keep the dashboard header fixed while scrolling.
+- Group EQ bands into collapsible Bass, Mid and Treble sections with horizontal sliders.
+- Keep the EQ graph visible within the equalizer section.
+
 ## v0.1.20
 
 - Detect active media sessions across application packages.
