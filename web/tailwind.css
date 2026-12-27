@@ -22,6 +22,27 @@
     @apply absolute top-1 left-1 h-5 w-5 rounded-full bg-slate-100 transition-transform;
   }
   .eq-switch:checked::after { @apply translate-x-5; }
+  .eq-track {
+    @apply relative h-8 w-full;
+    --knob-size: 1.25rem;
+    touch-action: pan-y;
+  }
+  .eq-track::before, .eq-fill {
+    content: "";
+    @apply absolute top-1/2 h-1.5 rounded-full;
+    transform: translateY(-50%);
+  }
+  .eq-track::before { @apply inset-x-0 bg-line; }
+  .eq-fill { display: none; }
+  .eq-knob {
+    @apply absolute top-1/2 rounded-full bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+    width: var(--knob-size);
+    height: var(--knob-size);
+    left: calc((100% - var(--knob-size)) * var(--position, 50%) / 100%);
+    transform: translateY(-50%);
+    touch-action: none;
+    cursor: ew-resize;
+  }
   .state[data-kind="active"] { @apply text-green-300; }
   .state[data-kind="pending"] { @apply text-amber-200; }
   .state[data-kind="error"] { @apply text-red-300; }

@@ -1,5 +1,10 @@
 # WaveletRust changelog
 
+## v0.1.16
+
+- Move Flat and Bass cut into built-in presets.
+- Restrict slider dragging to the knob to prevent accidental EQ changes while scrolling.
+
 ## v0.1.15
 
 - Move session status and EQ toggle into the sticky header.

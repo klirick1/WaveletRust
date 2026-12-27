@@ -18,9 +18,13 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <small id="hint" class="text-muted"></small>
 </div></header>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div class="space-y-3" id="bands"></div>
-<button class="action" onclick="preset(0)">Flat</button><button class="action" onclick="preset(1)">Bass cut</button>
 <p id="msg" role="status" aria-live="polite"></p></section>
-<section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2><select class="field" id="presets"></select><input class="field" id="name" maxlength="32" placeholder="Preset name">
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2>
+<label class="block text-sm" for="builtin">Built-in presets</label>
+<select class="field" id="builtin" onchange="if(this.value!==''){preset(Number(this.value));this.value=''}">
+<option value="">Choose a built-in preset</option><option value="0">Flat</option><option value="1">Bass cut</option>
+</select>
+<label class="block text-sm" for="presets">Saved presets</label><select class="field" id="presets"></select><input class="field" id="name" maxlength="32" placeholder="Preset name">
 <button class="action" onclick="presetAction('save')">Save / replace</button><button class="action" onclick="presetAction('load')">Load</button>
 <button class="action" onclick="presetAction('rename')">Rename</button><button class="action" onclick="presetAction('delete')">Delete</button></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Module update</h2><p id="version">Loading version</p>
@@ -29,8 +33,35 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <p id="update-status" role="status" aria-live="polite"></p></section>
 <script>
 const bands=document.querySelector('#bands'), vals=Array(31).fill(0), hz=Array.from({length:31},(_,i)=>20*Math.pow(1000,i/30));
-for(let i=0;i<31;i++){let l=document.createElement('label');l.className='block text-sm';l.innerHTML=Number(hz[i].toPrecision(4))+' Hz <b id="v'+i+'">0 dB</b><input class="block w-full accent-accent" type="range" min="-15" max="15" step=".1" value="0" oninput="change('+i+',this.value)">';bands.append(l)}
-function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';bands.children[i].querySelector('input').value=v;document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
+for(let i=0;i<31;i++){
+  let row=document.createElement('div');row.className='block text-sm';
+  row.innerHTML=Number(hz[i].toPrecision(4))+' Hz <b id="v'+i+'">0 dB</b><div class="eq-track"><div class="eq-fill"></div><div class="eq-knob" role="slider" tabindex="0" aria-label="'+Number(hz[i].toPrecision(4))+' Hz gain" aria-valuemin="-15" aria-valuemax="15" aria-valuenow="0"></div></div>';
+  bands.append(row);
+  const track=row.querySelector('.eq-track'), knob=row.querySelector('.eq-knob');
+  let pointer=null, startX=0, startValue=0;
+  knob.addEventListener('pointerdown',e=>{
+    if(pointer!==null||e.button!==0)return;
+    pointer=e.pointerId;startX=e.clientX;startValue=vals[i];
+    knob.setPointerCapture(pointer);
+  });
+  knob.addEventListener('pointermove',e=>{
+    if(e.pointerId!==pointer)return;
+    const travel=track.clientWidth-knob.offsetWidth;
+    if(travel>0)change(i,Math.round(Math.max(-15,Math.min(15,startValue+(e.clientX-startX)*30/travel))*10)/10);
+  });
+  const finish=e=>{if(e.pointerId===pointer)pointer=null};
+  knob.addEventListener('pointerup',finish);
+  knob.addEventListener('pointercancel',finish);
+  knob.addEventListener('lostpointercapture',finish);
+  knob.addEventListener('keydown',e=>{
+    const delta={ArrowLeft:-0.1,ArrowDown:-0.1,ArrowRight:0.1,ArrowUp:0.1,PageDown:-1,PageUp:1};
+    if(!(e.key in delta)&&e.key!=='Home'&&e.key!=='End')return;
+    e.preventDefault();
+    const v=e.key==='Home'?-15:e.key==='End'?15:vals[i]+delta[e.key];
+    change(i,Math.round(Math.max(-15,Math.min(15,v))*10)/10);
+  });
+}
+function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';const knob=bands.children[i].querySelector('.eq-knob');knob.style.setProperty('--position',((Number(v)+15)/30*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',Number(v).toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
 function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
 let loaded=false, pendingEdits=false, saving=false;
