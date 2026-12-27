@@ -18,18 +18,21 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <main class="mx-auto max-w-2xl space-y-4 p-5">
 <div class="header-space" aria-hidden="true"></div>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg>
-<label class="block text-sm" for="preamp">Preamp Gain <b id="preamp-value">0.0 dB</b></label>
-<input class="block w-full accent-accent" type="range" id="preamp" min="-15" max="6" step="0.1" value="0" oninput="el('preamp-value').textContent=Number(this.value).toFixed(1)+' dB';if(loaded)queueSettings()">
-<button class="action mb-3" onclick="el('preamp').value=0;el('preamp').dispatchEvent(new Event('input'))">Reset preamp</button>
-<label class="block text-sm" for="balance">Channel Balance <b id="balance-value">Center</b></label>
-<div class="flex justify-between text-sm text-muted"><span>Left</span><span>Right</span></div>
-<input class="block w-full accent-accent" type="range" id="balance" min="-12" max="12" step="0.1" value="0" oninput="balanceChanged()">
-<button class="action mb-3" onclick="el('balance').value=0;balanceChanged()">Center balance</button>
 <div class="space-y-3" id="bands"></div>
 <p id="msg" role="status" aria-live="polite"></p></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Audio Effects</h2>
 <div id="effects" class="space-y-3"></div>
 <p class="text-sm text-muted">Android approximations. Strong boosts may clip.</p></section>
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Audio Settings</h2>
+<div class="space-y-3">
+<div><label class="block text-sm" for="preamp">Preamp Gain <b id="preamp-value">0.0 dB</b></label>
+<input class="block w-full accent-accent" type="range" id="preamp" min="-20" max="20" step="0.1" value="0" oninput="el('preamp-value').textContent=Number(this.value).toFixed(1)+' dB';if(loaded)queueSettings()">
+<button class="action" onclick="el('preamp').value=0;el('preamp').dispatchEvent(new Event('input'));syncThumbs()">Reset preamp</button></div>
+<div><label class="block text-sm" for="balance">Channel Balance <b id="balance-value">Center</b></label>
+<div class="flex justify-between text-sm text-muted"><span>Left</span><span>Right</span></div>
+<input class="block w-full accent-accent" type="range" id="balance" min="-20" max="20" step="0.1" value="0" oninput="balanceChanged()">
+<button class="action" onclick="el('balance').value=0;balanceChanged();syncThumbs()">Center balance</button></div>
+</div></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2>
 <label class="block text-sm" for="presets">Preset</label>
 <select class="field" id="presets" onchange="selectPreset()">

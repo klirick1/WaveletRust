@@ -22,7 +22,7 @@ impl Settings {
         const BOOST_MB: [i16; 11] = [0, 160, 310, 470, 660, 1000, 1160, 1160, 1160, 1160, 1160];
         let boost = BOOST_MB[usize::from(self.effects[3].min(10))];
         let headroom = if boost > 0 { self.bands.iter().copied().max().unwrap_or(0).max(0) } else { 0 };
-        let gain = (self.preamp + boost - headroom).clamp(-1500, 1160);
+        let gain = (self.preamp + boost - headroom).clamp(-2000, 2000);
         (gain - self.balance.max(0), gain + self.balance.min(0))
     }
 
@@ -36,11 +36,11 @@ impl Settings {
                 "takeover" => s.takeover = val.parse().map_err(|_| bad())?,
                 "preamp" => {
                     s.preamp = val.parse().map_err(|_| bad())?;
-                    if !(-1500..=600).contains(&s.preamp) { return Err(bad()); }
+                    if !(-2000..=2000).contains(&s.preamp) { return Err(bad()); }
                 }
                 "balance" => {
                     s.balance = val.parse().map_err(|_| bad())?;
-                    if !(-1200..=1200).contains(&s.balance) { return Err(bad()); }
+                    if !(-2000..=2000).contains(&s.balance) { return Err(bad()); }
                 }
                 "effects" => {
                     let values: Vec<u8> = val.split(',').map(|v| v.parse()).collect::<Result<_, _>>().map_err(|_| bad())?;
@@ -102,11 +102,13 @@ mod tests {
     fn manual_preamp_validation() {
         assert_eq!(Settings::parse("bands=0,0,0,0,0").unwrap().preamp, 0);
         assert_eq!(Settings::parse("preamp=600").unwrap().preamp, 600);
-        assert!(Settings::parse("preamp=601").is_err());
-        assert!(Settings::parse("preamp=-1501").is_err());
+        assert_eq!(Settings::parse("preamp=2000").unwrap().preamp, 2000);
+        assert!(Settings::parse("preamp=2001").is_err());
+        assert!(Settings::parse("preamp=-2001").is_err());
         assert_eq!(Settings::parse("balance=-1200").unwrap().balance, -1200);
         assert_eq!(Settings::parse("bands=0,0,0,0,0").unwrap().balance, 0);
-        assert!(Settings::parse("balance=1201").is_err());
+        assert_eq!(Settings::parse("balance=-2000").unwrap().balance, -2000);
+        assert!(Settings::parse("balance=2001").is_err());
     }
     #[test]
     fn balance_attenuates_opposite_channel() {

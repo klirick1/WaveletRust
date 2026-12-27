@@ -105,12 +105,12 @@ public final class EqualizerBridge {
                     } else if (parts[0].equals("gain") && parts.length == 3) {
                         int left = Integer.parseInt(parts[1]);
                         int right = Integer.parseInt(parts[2]);
-                        if (left < -2700 || left > 1160 || right < -2700 || right > 1160) throw new IllegalArgumentException();
+                        if (left < -4000 || left > 2000 || right < -4000 || right > 2000) throw new IllegalArgumentException();
                         dp.setInputGainbyChannel(0, left / 100.0f);
                         dp.setInputGainbyChannel(1, right / 100.0f);
                     } else if (parts[0].equals("preamp") && parts.length == 2) {
                         int mb = Integer.parseInt(parts[1]);
-                        if (mb < -1500 || mb > 600) throw new IllegalArgumentException();
+                        if (mb < -2000 || mb > 2000) throw new IllegalArgumentException();
                         dp.setInputGainAllChannelsTo(mb / 100.0f);
                     } else if (parts[0].equals("band") && parts.length == 3) {
                         int index = Integer.parseInt(parts[1]);

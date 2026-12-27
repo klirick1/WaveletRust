@@ -1,5 +1,10 @@
 # WaveletRust changelog
 
+## v0.1.24
+
+- Move Preamp Gain and Channel Balance to Audio Settings.
+- Expand gain and balance ranges to ±20 dB.
+
 ## v0.1.23
 
 - Fix hidden slider inputs causing horizontal viewport overflow.
