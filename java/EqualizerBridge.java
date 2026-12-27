@@ -1,23 +1,38 @@
 package org.waveletrust;
 
 import android.media.audiofx.DynamicsProcessing;
+import android.media.audiofx.Virtualizer;
+import android.media.audiofx.PresetReverb;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 public final class EqualizerBridge {
+    private static void applyBands(DynamicsProcessing dp, int[] bands, int clarity, int bass) {
+        for (int i = 0; i < 31; i++) {
+            double hz = cutoff(i);
+            double presence = Math.exp(-Math.pow(Math.log(hz / 3000.0) / 0.65, 2)) * clarity * 0.3;
+            double low = Math.exp(-Math.pow(Math.log(hz / 90.0) / 0.55, 2)) * bass * 0.6;
+            float gain = (float)Math.max(-15, Math.min(15, bands[i] / 100.0 + presence + low));
+            dp.setPreEqBandAllChannelsTo(i, new DynamicsProcessing.EqBand(true, cutoff(i), gain));
+        }
+    }
     private static float cutoff(int index) {
         return (float)(20.0 * Math.pow(1000.0, index / 30.0));
     }
 
     public static void main(String[] args) {
         DynamicsProcessing dp = null;
+        Virtualizer surround = null;
+        PresetReverb ambience = null;
+        int[] bands = new int[31];
+        int clarity = 0, bass = 0;
         boolean enabledByUs = false;
         try {
             int session = Integer.parseInt(args[0]);
             int priority = args.length > 1 && args[1].equals("101") ? 101 : 0;
             DynamicsProcessing.Config config = new DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
-                true, 31, false, 0, false, 0, false).build();
+                true, 31, false, 0, false, 0, true).build();
             dp = new DynamicsProcessing(priority, session, config);
             if (!dp.hasControl()) { System.out.println("ERR control busy"); return; }
             for (int i = 0; i < 31; i++)
@@ -42,11 +57,48 @@ public final class EqualizerBridge {
                         int status = dp.setEnabled(on);
                         if (status != 0) throw new IllegalStateException("effect " + status);
                         enabledByUs = on;
+                    } else if (parts[0].equals("effects") && parts.length == 6) {
+                        int[] fx = new int[5];
+                        for (int i = 0; i < 5; i++) {
+                            fx[i] = Integer.parseInt(parts[i + 1]);
+                            if (fx[i] < 0 || fx[i] > 10) throw new IllegalArgumentException();
+                        }
+                        clarity = fx[0]; bass = fx[4];
+                        applyBands(dp, bands, clarity, bass);
+                        if (fx[2] == 0 && surround != null) { surround.setEnabled(false); surround.release(); surround = null; }
+                        if (fx[2] > 0) {
+                            if (surround == null) surround = new Virtualizer(priority, session);
+                            if (!surround.hasControl() || !surround.getStrengthSupported()) throw new IllegalStateException("surround unsupported");
+                            surround.setStrength((short)(fx[2] * 100));
+                            if (surround.setEnabled(true) != 0) throw new IllegalStateException("surround failed");
+                        }
+                        if (fx[1] == 0 && ambience != null) { ambience.setEnabled(false); ambience.release(); ambience = null; }
+                        if (fx[1] > 0) {
+                            if (ambience == null) ambience = new PresetReverb(priority, session);
+                            if (!ambience.hasControl()) throw new IllegalStateException("ambience busy");
+                            short[] presets = {0,1,1,2,2,3,3,4,4,5,5};
+                            ambience.setPreset(presets[fx[1]]);
+                            if (ambience.setEnabled(true) != 0) throw new IllegalStateException("ambience failed");
+                        }
+                        float boost = fx[3] * 0.6f;
+                        dp.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(
+                            true, fx[3] > 0, 0, 1f, 60f, 10f, -1f - boost, boost));
+                    } else if (parts[0].equals("gain") && parts.length == 3) {
+                        int left = Integer.parseInt(parts[1]);
+                        int right = Integer.parseInt(parts[2]);
+                        if (left < -2700 || left > 600 || right < -2700 || right > 600) throw new IllegalArgumentException();
+                        dp.setInputGainbyChannel(0, left / 100.0f);
+                        dp.setInputGainbyChannel(1, right / 100.0f);
+                    } else if (parts[0].equals("preamp") && parts.length == 2) {
+                        int mb = Integer.parseInt(parts[1]);
+                        if (mb < -1500 || mb > 600) throw new IllegalArgumentException();
+                        dp.setInputGainAllChannelsTo(mb / 100.0f);
                     } else if (parts[0].equals("band") && parts.length == 3) {
                         int index = Integer.parseInt(parts[1]);
                         int mb = Integer.parseInt(parts[2]);
                         if (index < 0 || index >= 31 || mb < -1500 || mb > 1500) throw new IllegalArgumentException();
-                        dp.setPreEqBandAllChannelsTo(index, new DynamicsProcessing.EqBand(true, cutoff(index), mb / 100.0f));
+                        bands[index] = mb;
+                        applyBands(dp, bands, clarity, bass);
                     } else throw new IllegalArgumentException("command");
                     System.out.println("OK");
                 } catch (RuntimeException e) { System.out.println("ERR effect " + e.getClass().getSimpleName()); }
@@ -54,6 +106,14 @@ public final class EqualizerBridge {
         } catch (RuntimeException | java.io.IOException e) {
             System.out.println("ERR init " + e.getClass().getSimpleName());
         } finally {
+            if (surround != null) {
+                try { if (surround.hasControl()) surround.setEnabled(false); } catch (RuntimeException ignored) {}
+                surround.release();
+            }
+            if (ambience != null) {
+                try { if (ambience.hasControl()) ambience.setEnabled(false); } catch (RuntimeException ignored) {}
+                ambience.release();
+            }
             if (dp != null) {
                 try { if (enabledByUs && dp.hasControl()) dp.setEnabled(false); }
                 catch (RuntimeException ignored) {}

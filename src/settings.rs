@@ -4,16 +4,23 @@ use std::{fs, io, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 pub struct Settings {
     pub enabled: bool,
     pub takeover: bool,
+    pub preamp: i16, // millibels
+    pub balance: i16, // negative favors left, positive favors right
+    pub effects: [u8; 5], // clarity, ambience, surround, dynamic, bass
     pub bands: [i16; 31], // millibels
 }
 
 impl Default for Settings {
-    fn default() -> Self { Self { enabled: false, takeover: false, bands: [0; 31] } }
+    fn default() -> Self { Self { enabled: false, takeover: false, preamp: 0, balance: 0, effects: [0; 5], bands: [0; 31] } }
 }
 
 pub type Shared = Arc<Mutex<(Settings, String)>>;
 
 impl Settings {
+    pub fn channel_gains(&self) -> (i16, i16) {
+        (self.preamp - self.balance.max(0), self.preamp + self.balance.min(0))
+    }
+
     pub fn parse(text: &str) -> io::Result<Self> {
         let bad = || io::Error::new(io::ErrorKind::InvalidInput, "invalid settings");
         let mut s = Self::default();
@@ -22,6 +29,19 @@ impl Settings {
             match key {
                 "enabled" => s.enabled = val.parse().map_err(|_| bad())?,
                 "takeover" => s.takeover = val.parse().map_err(|_| bad())?,
+                "preamp" => {
+                    s.preamp = val.parse().map_err(|_| bad())?;
+                    if !(-1500..=600).contains(&s.preamp) { return Err(bad()); }
+                }
+                "balance" => {
+                    s.balance = val.parse().map_err(|_| bad())?;
+                    if !(-1200..=1200).contains(&s.balance) { return Err(bad()); }
+                }
+                "effects" => {
+                    let values: Vec<u8> = val.split(',').map(|v| v.parse()).collect::<Result<_, _>>().map_err(|_| bad())?;
+                    s.effects = values.try_into().map_err(|_| bad())?;
+                    if s.effects.iter().any(|v| *v > 10) { return Err(bad()); }
+                }
                 "bands" => {
                     let values: Vec<i16> = val.split(',').map(|v| v.parse()).collect::<Result<_, _>>().map_err(|_| bad())?;
                     if values.len() == 5 {
@@ -46,7 +66,8 @@ impl Settings {
         Ok(s)
     }
     pub fn serialize(&self) -> String {
-        format!("enabled={}\ntakeover={}\nbands={}\n", self.enabled, self.takeover,
+        format!("enabled={}\ntakeover={}\npreamp={}\nbalance={}\neffects={}\nbands={}\n", self.enabled, self.takeover, self.preamp, self.balance,
+            self.effects.map(|v| v.to_string()).join(","),
             self.bands.map(|v| v.to_string()).join(","))
     }
 }
@@ -62,13 +83,39 @@ mod tests {
     use super::*;
     #[test]
     fn roundtrip_and_validation() {
-        let mut s = Settings { enabled: true, takeover: false, ..Settings::default() };
+        let mut s = Settings { enabled: true, takeover: false, preamp: -350, ..Settings::default() };
         s.bands[0] = -600;
         s.bands[2] = 100;
         let parsed = Settings::parse(&s.serialize()).unwrap();
         assert!(parsed.enabled && parsed.takeover);
+        assert_eq!(parsed.preamp, -350);
         assert_eq!(parsed.bands, s.bands);
         assert!(!Settings::parse("enabled=false\ntakeover=true").unwrap().takeover);
         assert!(Settings::parse("bands=9999,0,0,0,0").is_err());
+    }
+    #[test]
+    fn manual_preamp_validation() {
+        assert_eq!(Settings::parse("bands=0,0,0,0,0").unwrap().preamp, 0);
+        assert_eq!(Settings::parse("preamp=600").unwrap().preamp, 600);
+        assert!(Settings::parse("preamp=601").is_err());
+        assert!(Settings::parse("preamp=-1501").is_err());
+        assert_eq!(Settings::parse("balance=-1200").unwrap().balance, -1200);
+        assert_eq!(Settings::parse("bands=0,0,0,0,0").unwrap().balance, 0);
+        assert!(Settings::parse("balance=1201").is_err());
+    }
+    #[test]
+    fn balance_attenuates_opposite_channel() {
+        let mut s = Settings { preamp: -300, ..Settings::default() };
+        assert_eq!(s.channel_gains(), (-300, -300));
+        s.balance = -600;
+        assert_eq!(s.channel_gains(), (-300, -900));
+        s.balance = 600;
+        assert_eq!(s.channel_gains(), (-900, -300));
+    }
+    #[test]
+    fn validates_effect_intensities() {
+        assert_eq!(Settings::parse("effects=1,2,3,4,5").unwrap().effects, [1,2,3,4,5]);
+        assert!(Settings::parse("effects=0,0,0,0,11").is_err());
+        assert!(Settings::parse("effects=1,2").is_err());
     }
 }

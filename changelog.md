@@ -1,5 +1,11 @@
 # WaveletRust changelog
 
+## v0.1.19
+
+- Add manual preamp and channel balance.
+- Add device preset assignments and Android audio effects with 0–10 sliders.
+- Effects are experimental and require device validation.
+
 ## v0.1.18
 
 - Combine built-in and saved presets into one grouped selector with instant application.

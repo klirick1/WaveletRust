@@ -3,6 +3,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 mod detector;
+mod devices;
 mod settings;
 mod presets;
 mod web;
@@ -133,7 +134,8 @@ fn main() -> io::Result<()> {
         if args.iter().any(|arg| arg == "--safe-start") { initial.enabled = false; initial.takeover = false; }
         let shared: settings::Shared = std::sync::Arc::new(std::sync::Mutex::new((initial, "Waiting for Spotify".into())));
         let worker = shared.clone();
-        let worker = std::thread::spawn(move || dashboard_worker(worker, &bridge));
+        let config_path = path.clone();
+        let worker = std::thread::spawn(move || dashboard_worker(worker, &bridge, &config_path));
         eprintln!("Dashboard on http://127.0.0.1:8766");
         let result = web::run(shared, path);
         STOP.store(true, Ordering::Relaxed);
@@ -164,14 +166,39 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn dashboard_worker(shared: settings::Shared, path: &str) {
+fn dashboard_worker(shared: settings::Shared, path: &str, config_path: &std::path::Path) {
     let mut attached: Option<(u32, settings::Settings, Bridge)> = None;
     let mut last_target = None;
     let mut retry = Retry::default();
     let mut last_error = String::new();
     let mut bridge_failures = 0u32;
     let mut debounce = SessionDebounce::default();
+    let mut last_route: Option<String> = None;
+    let mut fallback_bands: Option<[i16; 31]> = None;
+    let mut next_route_check = Instant::now();
     while !STOP.load(Ordering::Relaxed) {
+        if Instant::now() >= next_route_check {
+            next_route_check = Instant::now() + Duration::from_secs(10);
+            let route = devices::current_route();
+            if route != last_route {
+                let profile = route.as_deref().and_then(|d| devices::route_preset(config_path, d));
+                let mut state = shared.lock().unwrap();
+                if profile.is_some() && fallback_bands.is_none() {
+                    fallback_bands = Some(state.0.bands);
+                }
+                if let Some(bands) = profile.map(|p| p.bands).or_else(|| fallback_bands) {
+                    let mut updated = state.0.clone();
+                    updated.bands = bands;
+                    if settings::save(config_path, &updated).is_ok() {
+                        state.0 = updated;
+                        if route.as_deref().and_then(|d| devices::route_preset(config_path, d)).is_none() {
+                            fallback_bands = None;
+                        }
+                    }
+                }
+                last_route = route;
+            }
+        }
         let config = shared.lock().unwrap().0.clone();
         if !config.enabled { bridge_failures = 0; retry.reset(); }
         let sessions = if config.enabled {
@@ -192,9 +219,28 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
         }
         if let Some((id, previous, bridge)) = attached.as_mut() {
             if *previous != config {
-                let result = config.bands.iter().enumerate()
-                    .filter(|(i, gain)| previous.bands[*i] != **gain)
-                    .try_for_each(|(i, gain)| bridge.command(&format!("band {i} {gain}")));
+                let old_gain = previous.channel_gains();
+                let new_gain = config.channel_gains();
+                let lower = (old_gain.0.min(new_gain.0), old_gain.1.min(new_gain.1));
+                // Lower input gain before changing bands, and raise it afterward.
+                let result = (|| -> io::Result<()> {
+                    if lower != old_gain {
+                        bridge.command(&format!("gain {} {}", lower.0, lower.1))?;
+                    }
+                    for (i, gain) in config.bands.iter().enumerate() {
+                        if previous.bands[i] != *gain {
+                            bridge.command(&format!("band {i} {gain}"))?;
+                        }
+                    }
+                    if new_gain != lower {
+                        bridge.command(&format!("gain {} {}", new_gain.0, new_gain.1))?;
+                    }
+                    if previous.effects != config.effects {
+                        let e = config.effects;
+                        bridge.command(&format!("effects {} {} {} {} {}", e[0], e[1], e[2], e[3], e[4]))?;
+                    }
+                    Ok(())
+                })();
                 if result.is_ok() {
                     *previous = config.clone();
                 } else {
@@ -230,6 +276,10 @@ fn dashboard_worker(shared: settings::Shared, path: &str) {
                     if config.bands.iter().any(|v| *v < min || *v > max) {
                         return Err(io::Error::other("Gain outside device range"));
                     }
+                    let (left, right) = config.channel_gains();
+                    b.command(&format!("gain {left} {right}"))?;
+                    let e = config.effects;
+                    b.command(&format!("effects {} {} {} {} {}", e[0], e[1], e[2], e[3], e[4]))?;
                     for (i, gain) in config.bands.iter().enumerate() {
                         b.command(&format!("band {i} {gain}"))?;
                     }

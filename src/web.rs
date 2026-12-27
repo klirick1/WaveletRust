@@ -16,8 +16,19 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <div class="status-row"><p id="status" class="state text-sm" role="status" aria-live="polite">Loading</p>
 <small id="hint" class="text-muted" hidden></small></div>
 </header>
-<section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div class="space-y-3" id="bands"></div>
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg>
+<label class="block text-sm" for="preamp">Preamp Gain <b id="preamp-value">0.0 dB</b></label>
+<input class="block w-full accent-accent" type="range" id="preamp" min="-15" max="6" step="0.1" value="0" oninput="el('preamp-value').textContent=Number(this.value).toFixed(1)+' dB';if(loaded)queueSettings()">
+<button class="action mb-3" onclick="el('preamp').value=0;el('preamp').dispatchEvent(new Event('input'))">Reset preamp</button>
+<label class="block text-sm" for="balance">Channel Balance <b id="balance-value">Center</b></label>
+<div class="flex justify-between text-sm text-muted"><span>Left</span><span>Right</span></div>
+<input class="block w-full accent-accent" type="range" id="balance" min="-12" max="12" step="0.1" value="0" oninput="balanceChanged()">
+<button class="action mb-3" onclick="el('balance').value=0;balanceChanged()">Center balance</button>
+<div class="space-y-3" id="bands"></div>
 <p id="msg" role="status" aria-live="polite"></p></section>
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Audio Effects</h2>
+<div id="effects" class="space-y-3"></div>
+<p class="text-sm text-muted">Android approximations. Strong boosts may clip.</p></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2>
 <label class="block text-sm" for="presets">Preset</label>
 <select class="field" id="presets" onchange="selectPreset()">
@@ -27,6 +38,12 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <input class="field" id="name" maxlength="32" placeholder="Preset name" aria-label="Preset name">
 <div class="button-row"><button class="action" onclick="presetAction('save')">Save / replace</button>
 <button class="action preset-select-action" onclick="presetAction('rename')" disabled>Rename</button><button class="action preset-select-action" onclick="presetAction('delete')" disabled>Delete</button></div></section>
+<section class="panel"><h2 class="mb-3 text-xl font-semibold">Device profiles</h2>
+<p id="route-name" class="text-sm">Checking audio route</p>
+<label class="block text-sm" for="device-preset">Preset for this Bluetooth device</label>
+<select class="field" id="device-preset" disabled></select>
+<div class="button-row"><button class="action" id="assign-device" onclick="assignDevice()" disabled>Save assignment</button></div>
+<p id="device-status" role="status" aria-live="polite"></p></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Module update</h2><p id="version">Loading version</p>
 <div class="button-row"><button class="action" onclick="checkUpdate()">Check for update</button>
 <button class="action" id="install" onclick="installUpdate()" disabled>Install update</button></div>
@@ -64,6 +81,43 @@ for(let i=0;i<31;i++){
 function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';const knob=bands.children[i].querySelector('.eq-knob');knob.style.setProperty('--position',((Number(v)+15)/30*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',Number(v).toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
 function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
+const effectNames=['Clarity','Ambience','Surround Sound','Dynamic Boost','Bass Boost'];
+const effectValues=Array(5).fill(0);
+effectNames.forEach((name,i)=>{
+  const row=document.createElement('div');
+  row.innerHTML='<label class="block text-sm" for="fx'+i+'">'+name+' <b id="fxv'+i+'">0</b></label><input class="block w-full accent-accent" type="range" min="0" max="10" step="1" value="0" id="fx'+i+'">';
+  el('effects').append(row);
+  el('fx'+i).addEventListener('input',e=>{effectValues[i]=Number(e.target.value);el('fxv'+i).textContent=e.target.value;if(loaded)queueSettings()});
+});
+let currentDevice=null;
+async function loadDevice(force=false){
+  try{
+    const r=await fetch('/api/device');if(!r.ok)throw Error();
+    const d=await r.json();
+    if(!force&&currentDevice===d.name&&el('device-preset').options.length)return;
+    currentDevice=d.name;
+    el('route-name').textContent=d.name?'Bluetooth: '+d.name:'No active Bluetooth route';
+    const select=el('device-preset');
+    select.replaceChildren(new Option('No assignment',''));
+    for(const o of el('presets').options){
+      if(o.value.startsWith('saved:'))select.add(new Option(o.textContent,o.value.slice(6)));
+    }
+    select.value=d.preset||'';select.disabled=!d.name;el('assign-device').disabled=!d.name;
+  }catch(e){el('route-name').textContent='Unable to read audio route'}
+}
+async function assignDevice(){
+  if(!currentDevice)return;
+  const body=currentDevice+'|'+el('device-preset').value;
+  try{
+    const r=await fetch('/api/device',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});
+    if(!r.ok)throw Error();el('device-status').textContent='Assignment saved';
+  }catch(e){el('device-status').textContent='Unable to save assignment'}
+}
+function balanceChanged(){
+  const v=Number(el('balance').value);
+  el('balance-value').textContent=v===0?'Center':(v<0?'L ':'R ')+Math.abs(v).toFixed(1)+' dB';
+  if(loaded)queueSettings();
+}
 let loaded=false, pendingEdits=false, saving=false;
 let updateTarget=null;
 function displayState(label,kind,hint){
@@ -72,7 +126,7 @@ function displayState(label,kind,hint){
   el('hint').textContent=detail||'';el('hint').hidden=!detail;
 }
 function dirty(){pendingEdits=true;displayState('Unsaved changes','pending','Press Save settings to apply changes.')}
-async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
+async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;el('preamp').value=(o.preamp||0)/100;el('preamp-value').textContent=Number(el('preamp').value).toFixed(1)+' dB';el('balance').value=(o.balance||0)/100;balanceChanged();(o.effects||Array(5).fill(0)).forEach((v,i)=>{effectValues[i]=v;el('fx'+i).value=v;el('fxv'+i).textContent=v});o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
 let timer, sending=false, revision=0, sent=0;
 function queueSettings(){revision++;pendingEdits=true;clearTimeout(timer);timer=setTimeout(applySettings,75)}
 async function applySettings(){
@@ -82,7 +136,7 @@ async function applySettings(){
   sending=true;const current=revision;
   saving=true;displayState('Applying settings','pending','Waiting for the audio bridge.');
   try {
-    let body='enabled='+el('enabled').checked+'\ntakeover='+el('enabled').checked+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';
+    let body='enabled='+el('enabled').checked+'\ntakeover='+el('enabled').checked+'\npreamp='+Math.round(Number(el('preamp').value)*100)+'\nbalance='+Math.round(Number(el('balance').value)*100)+'\neffects='+effectValues.join(',')+'\nbands='+vals.map(v=>Math.round(v*100)).join(',')+'\n';
     let r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});
     if(!r.ok) throw Error('Save failed');
     sent=current;pendingEdits=revision!==sent;el('msg').textContent='Applied automatically';
@@ -148,7 +202,7 @@ async function presetAction(action){
     await listPresets();
     const next=action==='delete'?'':'saved:'+name;
     if(Array.from(el('presets').options).some(o=>o.value===next))el('presets').value=next;
-    syncPresetButtons();el('name').value='';
+    syncPresetButtons();el('name').value='';await loadDevice(true);
   }catch(e){el('msg').textContent='Preset operation failed'}
 }
 async function checkUpdate(){
@@ -206,7 +260,8 @@ if(!localDashboard){
   el('update-status').textContent='Install updates from the phone dashboard.';
 }
 fetch('/api/update/version').then(r=>r.text()).then(v=>el('version').textContent='Installed '+v).catch(()=>{});
-load();listPresets();refreshStatus();setInterval(refreshStatus,3000);
+load();listPresets().then(loadDevice);refreshStatus();setInterval(refreshStatus,3000);
+setInterval(()=>loadDevice(),15000);
 refreshMetrics();setInterval(refreshMetrics,3000);
 </script></main></body>"##;
 
@@ -261,10 +316,23 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
         }
         "GET /dashboard.css HTTP/1.1" => ("200 OK", "text/css", include_str!("../assets/dashboard.css").to_owned()),
         "GET /api/metrics HTTP/1.1" => ("200 OK", "application/json", crate::metrics::json()),
+        "GET /api/device HTTP/1.1" => match crate::devices::assignment_json(path) {
+            Ok(json) => ("200 OK", "application/json", json),
+            Err(_) => ("500 Internal Server Error", "text/plain", "Device read failed".into()),
+        },
+        "POST /api/device HTTP/1.1" => {
+            if !permitted { return Ok(()); }
+            let body = request.split_once("\r\n\r\n").map(|p| p.1).unwrap_or("");
+            let _guard = shared.lock().unwrap();
+            match crate::devices::assign_current(path, body) {
+                Ok(()) => ("200 OK", "text/plain", "Saved".into()),
+                Err(_) => ("400 Bad Request", "text/plain", "Invalid assignment".into()),
+            }
+        }
         "GET /api/status HTTP/1.1" => ("200 OK", "text/plain", shared.lock().unwrap().1.clone()),
         "GET /api/settings HTTP/1.1" => {
             let s = &shared.lock().unwrap().0;
-            ("200 OK", "application/json", format!("{{\"enabled\":{},\"takeover\":{},\"bands\":{:?}}}", s.enabled, s.takeover, s.bands))
+            ("200 OK", "application/json", format!("{{\"enabled\":{},\"takeover\":{},\"preamp\":{},\"balance\":{},\"effects\":{:?},\"bands\":{:?}}}", s.enabled, s.takeover, s.preamp, s.balance, s.effects, s.bands))
         }
         "GET /api/presets HTTP/1.1" => {
             match crate::presets::load(&path.with_extension("presets")) {

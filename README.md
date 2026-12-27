@@ -1,23 +1,30 @@
-# WaveletRust
+# WaveletRust native bridge
 
-Experimental Android equalizer service with a Rust controller, Android Equalizer API bridge and local web dashboard. The Magisk module targets ARM64 Android 13+.
-
-## Install
-
-Download the ZIP from [GitHub Releases](https://github.com/klirick1/WaveletRust/releases), install it in Magisk and reboot. Open `http://127.0.0.1:8766` on the phone. EQ starts OFF. Enable EQ and save settings while Spotify is playing. Optional takeover requests priority 101 and may displace AudioFX.
-
-Device and ROM compatibility varies. The Android Equalizer bridge was tested with short control and gain commands on X00TD. Full Magisk startup and sustained playback with v0.1.1 still require validation.
-
-## Layout
-
-- `src/` contains the Rust controller, session detection, settings and dashboard.
-- `java/` contains the Android Equalizer bridge used by v0.1.1.
-- `audio_bridge.cpp` and the native build scripts preserve the earlier C++ prototype.
-- `magisk/` contains installer and packaging scripts.
-- `releases/` contains versioned Magisk ZIPs.
+Magisk module for the X00TD running LineageOS 20. The Rust daemon manages
+Spotify sessions, settings and the local web dashboard. Android's
+DynamicsProcessing effect performs audio processing through the Java bridge.
+The private C++ bridge and APK prototype are historical experiments.
 
 ## Build
 
-Run `cargo test` for host tests. For a full build, install the Rust Android target `aarch64-linux-android`, Android NDK, JDK, Android SDK platform and build tools. Set `ANDROID_NDK_HOME`, `RUSTUP_HOME`, `CARGO_HOME`, `ANDROID_JAR` and `D8` to the corresponding local paths.
+From this directory run `bash magisk/build.sh` with the local Rust toolchain,
+Android NDK, Java SDK and Node dependencies installed. The script builds CSS,
+the Java bridge and the ARM64 daemon, runs Rust tests and packages a ZIP.
+Set `WAVELET_ZIP` to choose the output path. Release signing uses the local
+key under `.release-keys/`; keep it private. Run
+`bash magisk/sign-release.sh` after packaging the version in
+`magisk/module.prop` to generate the checksum and signature.
 
-Run `bash magisk/build-java.sh` to create `artifacts/equalizer-bridge.jar`, then `bash magisk/build.sh` to build and package the controller. Set `WAVELET_ZIP` to override the output filename. Build scripts default to the developer's local toolchain paths when environment overrides are absent.
+## Current features
+
+- 31-band pre-EQ, 20 Hz–20 kHz, applied through Android DynamicsProcessing.
+- Automatic Spotify session detection, optional AudioFX takeover on enable,
+  persisted settings and built-in or saved presets.
+- Web dashboard on port 8766, process metrics and LAN controls.
+  Installation of signed updates is restricted to the phone's loopback
+  dashboard. LAN control has no authentication; use a trusted network.
+- Magisk updates can activate without reboot on the tested device. The
+  dashboard refreshes after it observes the target version.
+
+See [DASHBOARD.md](DASHBOARD.md) for controls and
+[ROADMAP.md](ROADMAP.md) for planned work and validation limits.
