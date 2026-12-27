@@ -1,7 +1,7 @@
 id=wavelet_rust
 name=WaveletRust
-version=v0.1.19
-versionCode=20
+version=v0.1.20
+versionCode=21
 author=klirick1
-description=Local Spotify equalizer service and web dashboard for compatible ARM64 Android ROMs.
+description=Local media equalizer service and web dashboard for compatible ARM64 Android ROMs.
 updateJson=https://raw.githubusercontent.com/klirick1/WaveletRust/main/update.json

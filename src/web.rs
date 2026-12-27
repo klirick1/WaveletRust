@@ -81,6 +81,37 @@ for(let i=0;i<31;i++){
 function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textContent=Number(v).toFixed(1)+' dB';const knob=bands.children[i].querySelector('.eq-knob');knob.style.setProperty('--position',((Number(v)+15)/30*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',Number(v).toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
 function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
+// Keep the range input as the value source and keyboard-accessible slider.
+function makeThumbOnly(input){
+  const track=document.createElement('div'), knob=document.createElement('div');
+  track.className='eq-track';knob.className='eq-knob';
+  knob.setAttribute('aria-hidden','true');
+  input.before(track);track.append(knob);
+  input.classList.add('thumb-value');
+  const min=Number(input.min), max=Number(input.max), step=Number(input.step)||1;
+  const sync=()=>knob.style.setProperty('--position',((Number(input.value)-min)/(max-min)*100)+'%');
+  input.addEventListener('input',sync);
+  input.syncThumb=sync;sync();
+  let pointer=null, startX=0, startValue=0;
+  knob.addEventListener('pointerdown',e=>{
+    if(pointer!==null||e.button!==0)return;
+    pointer=e.pointerId;startX=e.clientX;startValue=Number(input.value);
+    input.focus({preventScroll:true});knob.setPointerCapture(pointer);
+  });
+  knob.addEventListener('pointermove',e=>{
+    if(e.pointerId!==pointer)return;
+    const travel=track.clientWidth-knob.offsetWidth;if(travel<=0)return;
+    const raw=startValue+(e.clientX-startX)*(max-min)/travel;
+    const v=Math.max(min,Math.min(max,min+Math.round((raw-min)/step)*step));
+    if(Number(input.value)!==Number(v.toFixed(4))){
+      input.value=v.toFixed(4);input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  });
+  const finish=e=>{if(e.pointerId===pointer)pointer=null};
+  knob.addEventListener('pointerup',finish);
+  knob.addEventListener('pointercancel',finish);
+  knob.addEventListener('lostpointercapture',finish);
+}
 const effectNames=['Clarity','Ambience','Surround Sound','Dynamic Boost','Bass Boost'];
 const effectValues=Array(5).fill(0);
 effectNames.forEach((name,i)=>{
@@ -89,6 +120,10 @@ effectNames.forEach((name,i)=>{
   el('effects').append(row);
   el('fx'+i).addEventListener('input',e=>{effectValues[i]=Number(e.target.value);el('fxv'+i).textContent=e.target.value;if(loaded)queueSettings()});
 });
+['preamp','balance',...effectNames.map((_,i)=>'fx'+i)].forEach(id=>makeThumbOnly(el(id)));
+function syncThumbs(){
+  ['preamp','balance',...effectNames.map((_,i)=>'fx'+i)].forEach(id=>el(id).syncThumb());
+}
 let currentDevice=null;
 async function loadDevice(force=false){
   try{
@@ -114,6 +149,7 @@ async function assignDevice(){
   }catch(e){el('device-status').textContent='Unable to save assignment'}
 }
 function balanceChanged(){
+  el('balance').syncThumb?.();
   const v=Number(el('balance').value);
   el('balance-value').textContent=v===0?'Center':(v<0?'L ':'R ')+Math.abs(v).toFixed(1)+' dB';
   if(loaded)queueSettings();
@@ -126,7 +162,7 @@ function displayState(label,kind,hint){
   el('hint').textContent=detail||'';el('hint').hidden=!detail;
 }
 function dirty(){pendingEdits=true;displayState('Unsaved changes','pending','Press Save settings to apply changes.')}
-async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;el('preamp').value=(o.preamp||0)/100;el('preamp-value').textContent=Number(el('preamp').value).toFixed(1)+' dB';el('balance').value=(o.balance||0)/100;balanceChanged();(o.effects||Array(5).fill(0)).forEach((v,i)=>{effectValues[i]=v;el('fx'+i).value=v;el('fxv'+i).textContent=v});o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
+async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;el('preamp').value=(o.preamp||0)/100;el('preamp-value').textContent=Number(el('preamp').value).toFixed(1)+' dB';el('balance').value=(o.balance||0)/100;balanceChanged();(o.effects||Array(5).fill(0)).forEach((v,i)=>{effectValues[i]=v;el('fx'+i).value=v;el('fxv'+i).textContent=v});syncThumbs();o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
 let timer, sending=false, revision=0, sent=0;
 function queueSettings(){revision++;pendingEdits=true;clearTimeout(timer);timer=setTimeout(applySettings,75)}
 async function applySettings(){
@@ -159,7 +195,7 @@ async function refreshStatus(){
     let status=await r.text();
     if(status.startsWith('EQ active')) displayState('EQ active','active',status);
     else if(status==='EQ disabled') displayState('EQ disabled','','');
-    else if(status.includes('Waiting')) displayState('Waiting for Spotify','pending','Play a track in Spotify to attach EQ.');
+    else if(status.includes('Waiting')) displayState('Waiting for audio','pending','Play audio in a supported media app to attach EQ.');
     else if(status.includes('stopped')||status.includes('ERR')) displayState('EQ unavailable','error',status);
     else if(status.includes('retry')||status.includes('exited')) displayState('Retrying audio bridge','pending',status);
     else displayState('Starting EQ','pending',status);

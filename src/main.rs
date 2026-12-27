@@ -132,7 +132,7 @@ fn main() -> io::Result<()> {
             Err(e) => return Err(e),
         };
         if args.iter().any(|arg| arg == "--safe-start") { initial.enabled = false; initial.takeover = false; }
-        let shared: settings::Shared = std::sync::Arc::new(std::sync::Mutex::new((initial, "Waiting for Spotify".into())));
+        let shared: settings::Shared = std::sync::Arc::new(std::sync::Mutex::new((initial, "Waiting for audio".into())));
         let worker = shared.clone();
         let config_path = path.clone();
         let worker = std::thread::spawn(move || dashboard_worker(worker, &bridge, &config_path));
@@ -204,7 +204,7 @@ fn dashboard_worker(shared: settings::Shared, path: &str, config_path: &std::pat
         let sessions = if config.enabled {
             Command::new("dumpsys").arg("media.audio_flinger").output().ok()
                 .filter(|o| o.status.success())
-                .map(|o| detector::active_sessions(&String::from_utf8_lossy(&o.stdout), "com.spotify.music"))
+                .map(|o| detector::active_media_sessions(&String::from_utf8_lossy(&o.stdout)))
                 .unwrap_or_default()
         } else { Vec::new() };
         let next = debounce.update(sessions.first().copied(), config.enabled);
@@ -292,7 +292,7 @@ fn dashboard_worker(shared: settings::Shared, path: &str, config_path: &std::pat
                 }
             } else if attached.is_some() { format!("EQ active on session {id}") }
             else { last_error.clone() }
-        } else { "Waiting for active Spotify session".into() };
+        } else { "Waiting for active audio session".into() };
         shared.lock().unwrap().1 = status;
         for _ in 0..30 {
             if STOP.load(Ordering::Relaxed) { break; }

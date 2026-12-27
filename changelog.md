@@ -1,5 +1,11 @@
 # WaveletRust changelog
 
+## v0.1.20
+
+- Detect active media sessions across application packages.
+- Use a generic audio waiting status in the dashboard.
+- Restrict slider dragging to the thumb.
+
 ## v0.1.19
 
 - Add manual preamp and channel balance.

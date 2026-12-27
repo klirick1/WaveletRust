@@ -40,6 +40,16 @@
     --knob-size: 1.25rem;
     touch-action: pan-y;
   }
+  .thumb-value {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .thumb-value:focus-visible + .eq-track .eq-knob {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
   .eq-track::before, .eq-fill {
     content: "";
     @apply absolute top-1/2 h-1.5 rounded-full;
