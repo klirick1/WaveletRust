@@ -1,5 +1,12 @@
 # WaveletRust changelog
 
+## v0.1.17
+
+- Compact the dashboard header and simplify EQ session status.
+- Improve preset fields and button spacing.
+- Declare UTF-8 for the dashboard and refresh after the new version is active.
+- Simplify update progress messages.
+
 ## v0.1.16
 
 - Move Flat and Bass cut into built-in presets.

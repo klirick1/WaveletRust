@@ -1,22 +1,21 @@
 use crate::settings::{self, Shared};
 use std::{io::{Read, Write}, net::{TcpListener, TcpStream}, path::PathBuf, time::Duration};
 
-const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WaveletRust</title><link rel="stylesheet" href="/dashboard.css">
 <body class="min-h-screen bg-canvas font-sans text-slate-200">
 <main class="mx-auto max-w-2xl space-y-4 p-5">
-<header class="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 bg-canvas py-3 shadow-lg">
-<h1 class="text-3xl font-bold">WaveletRust</h1>
-<div class="flex gap-2 text-sm" aria-label="WaveletRust process usage">
-<div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">RAM Usage</span> <b id="ram-usage">—</b></div>
-<div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">CPU Usage</span> <b id="cpu-usage">—</b></div>
-</div>
-<label class="flex items-center gap-3 text-sm font-medium">EQ
+<header class="dashboard-header">
+<h1 class="text-2xl font-bold">WaveletRust</h1>
+<label class="eq-control">EQ
 <input type="checkbox" role="switch" id="enabled" class="eq-switch" aria-label="Enable EQ" onchange="applySettings()"></label>
-<div class="w-full">
-<p id="status" class="state text-sm" role="status" aria-live="polite">Loading</p>
-<small id="hint" class="text-muted"></small>
-</div></header>
+<div class="process-metrics" aria-label="WaveletRust process usage">
+<div class="metric"><span class="text-muted">RAM</span> <b id="ram-usage">—</b></div>
+<div class="metric"><span class="text-muted">CPU</span> <b id="cpu-usage">—</b></div>
+</div>
+<div class="status-row"><p id="status" class="state text-sm" role="status" aria-live="polite">Loading</p>
+<small id="hint" class="text-muted" hidden></small></div>
+</header>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Equalizer</h2><svg class="my-4 w-full rounded-lg bg-canvas" viewBox="0 0 300 110" width="100%" role="img" aria-label="EQ gain graph"><path d="M10 55H290" stroke="#64748b" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#60a5fa" stroke-width="3"/></svg><div class="space-y-3" id="bands"></div>
 <p id="msg" role="status" aria-live="polite"></p></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2>
@@ -25,11 +24,11 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <option value="">Choose a built-in preset</option><option value="0">Flat</option><option value="1">Bass cut</option>
 </select>
 <label class="block text-sm" for="presets">Saved presets</label><select class="field" id="presets"></select><input class="field" id="name" maxlength="32" placeholder="Preset name">
-<button class="action" onclick="presetAction('save')">Save / replace</button><button class="action" onclick="presetAction('load')">Load</button>
-<button class="action" onclick="presetAction('rename')">Rename</button><button class="action" onclick="presetAction('delete')">Delete</button></section>
+<div class="button-row"><button class="action" onclick="presetAction('save')">Save / replace</button><button class="action" onclick="presetAction('load')">Load</button>
+<button class="action" onclick="presetAction('rename')">Rename</button><button class="action" onclick="presetAction('delete')">Delete</button></div></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Module update</h2><p id="version">Loading version</p>
-<button class="action" onclick="checkUpdate()">Check for update</button>
-<button class="action" id="install" onclick="installUpdate()" disabled>Install update</button>
+<div class="button-row"><button class="action" onclick="checkUpdate()">Check for update</button>
+<button class="action" id="install" onclick="installUpdate()" disabled>Install update</button></div>
 <p id="update-status" role="status" aria-live="polite"></p></section>
 <script>
 const bands=document.querySelector('#bands'), vals=Array(31).fill(0), hz=Array.from({length:31},(_,i)=>20*Math.pow(1000,i/30));
@@ -65,7 +64,12 @@ function change(i,v){vals[i]=Number(v);document.querySelector('#v'+i).textConten
 function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
 const el=id=>document.getElementById(id);
 let loaded=false, pendingEdits=false, saving=false;
-function displayState(label,kind,hint){el('status').textContent=label;el('status').dataset.kind=kind;el('hint').textContent=hint}
+let updateTarget=null;
+function displayState(label,kind,hint){
+  el('status').textContent=label;el('status').dataset.kind=kind;
+  const detail=label==='EQ active'?(hint.match(/session \d+/)?.[0]||''):label==='EQ disabled'?'':hint;
+  el('hint').textContent=detail||'';el('hint').hidden=!detail;
+}
 function dirty(){pendingEdits=true;displayState('Unsaved changes','pending','Press Save settings to apply changes.')}
 async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
 let timer, sending=false, revision=0, sent=0;
@@ -99,7 +103,7 @@ async function refreshStatus(){
     let r=await fetch('/api/status');if(!r.ok)throw Error();
     let status=await r.text();
     if(status.startsWith('EQ active')) displayState('EQ active','active',status);
-    else if(status==='EQ disabled') displayState('EQ disabled','','Enable EQ to start.');
+    else if(status==='EQ disabled') displayState('EQ disabled','','');
     else if(status.includes('Waiting')) displayState('Waiting for Spotify','pending','Play a track in Spotify to attach EQ.');
     else if(status.includes('stopped')||status.includes('ERR')) displayState('EQ unavailable','error',status);
     else if(status.includes('retry')||status.includes('exited')) displayState('Retrying audio bridge','pending',status);
@@ -117,19 +121,32 @@ async function checkUpdate(){
       if(data.error)throw Error();
       el('version').textContent='Installed '+data.installed;
       msg.textContent=data.available?'Update available: '+data.latest:'Up to date';
+      updateTarget=data.available?data.latest:null;
       el('install').disabled=!data.available;return;
     }throw Error();
   }catch(e){msg.textContent='Unable to check GitHub. Try again.'}
 }
 async function installUpdate(){
+  if(!updateTarget)return;
+  const target=updateTarget;
   el('install').disabled=true;const msg=el('update-status');msg.textContent='Starting update…';
   try{
     let r=await fetch('/api/update/install',{method:'POST',headers:{'X-Wavelet-Request':'1'},body:'install=1'});
     if(!r.ok)throw Error();
     for(let i=0;i<240;i++){
       await new Promise(r=>setTimeout(r,1500));
-      try{let s=await(await fetch('/api/update/status')).text();msg.textContent=s;
-        if(s.startsWith('Update failed')||s.startsWith('No newer')||s.startsWith('Installed'))return;
+      try{
+        let response=await fetch('/api/update/status',{cache:'no-store'});if(!response.ok)throw Error();
+        let s=await response.text();msg.textContent=s;
+        if(s.startsWith('Update failed')||s.startsWith('No newer'))return;
+        if(s.startsWith('Installed')||s.startsWith('Magisk installation complete')||s.startsWith('Update activated')){
+          let version=await fetch('/api/update/version',{cache:'no-store'});
+          if(version.ok&&(await version.text()).trim()===target){
+            msg.textContent='Update activated. Refreshing...';
+            location.reload();return;
+          }
+          msg.textContent='Finishing update...';
+        }
       }catch(e){msg.textContent='Waiting for daemon restart…'}
     }msg.textContent='Update status timed out. Check Magisk.';
   }catch(e){msg.textContent='Unable to start update';el('install').disabled=false}
@@ -182,7 +199,7 @@ fn serve(mut stream: TcpStream, shared: &Shared, path: &PathBuf) -> std::io::Res
         "GET / HTTP/1.1"
     } else { request_line };
     let (code, mime, body) = match first {
-        "GET / HTTP/1.1" => ("200 OK", "text/html", PAGE.to_owned()),
+        "GET / HTTP/1.1" => ("200 OK", "text/html; charset=utf-8", PAGE.to_owned()),
         "GET /api/update/version HTTP/1.1" => ("200 OK", "text/plain", crate::update::version()),
         "GET /api/update/check HTTP/1.1" => ("200 OK", "application/json", crate::update::check()),
         "GET /api/update/status HTTP/1.1" => ("200 OK", "text/plain", crate::update::status()),

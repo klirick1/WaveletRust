@@ -115,7 +115,7 @@ pub fn worker() {
         if !Command::new("magisk").arg("--install-module").arg(zip).status()?.success() {
             return Err(io::Error::other("Magisk installation failed"));
         }
-        report("Installed through Magisk; activation pending");
+        report("Magisk installation complete");
         Ok(())
     })();
     if let Err(e) = result { report(&format!("Update failed: {e}")); }
