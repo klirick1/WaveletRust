@@ -7,7 +7,7 @@ const PAGE: &str = r##"<!doctype html><meta name="viewport" content="width=devic
 <main class="mx-auto max-w-2xl space-y-4 p-5">
 <header class="flex flex-wrap items-center justify-between gap-3">
 <h1 class="text-3xl font-bold">WaveletRust</h1>
-<div class="flex gap-2 text-sm" aria-label="System usage">
+<div class="flex gap-2 text-sm" aria-label="WaveletRust process usage">
 <div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">RAM Usage</span> <b id="ram-usage">—</b></div>
 <div class="rounded-lg bg-panel px-3 py-2"><span class="text-muted">CPU Usage</span> <b id="cpu-usage">—</b></div>
 </div></header>
@@ -55,7 +55,7 @@ async function refreshMetrics(){
   try{
     let r=await fetch('/api/metrics');if(!r.ok)throw Error();
     let m=await r.json();
-    el('ram-usage').textContent=m.ram?(m.ram.usedKiB/1048576).toFixed(1)+' / '+(m.ram.totalKiB/1048576).toFixed(1)+' GiB':'—';
+    el('ram-usage').textContent=m.ramKiB==null?'—':(m.ramKiB/1024).toFixed(1)+' MiB';
     el('cpu-usage').textContent=m.cpuPercent==null?'—':m.cpuPercent.toFixed(1)+'%';
   }catch(e){el('ram-usage').textContent='—';el('cpu-usage').textContent='—'}
 }
@@ -65,7 +65,7 @@ async function refreshStatus(){
     let r=await fetch('/api/status');if(!r.ok)throw Error();
     let status=await r.text();
     if(status.startsWith('EQ active')) displayState('EQ active','active',status);
-    else if(status==='EQ disabled') displayState('EQ disabled','','Enable EQ and save settings to start.');
+    else if(status==='EQ disabled') displayState('EQ disabled','','Enable EQ to start.');
     else if(status.includes('Waiting')) displayState('Waiting for Spotify','pending','Play a track in Spotify to attach EQ.');
     else if(status.includes('stopped')||status.includes('ERR')) displayState('EQ unavailable','error',status);
     else if(status.includes('retry')||status.includes('exited')) displayState('Retrying audio bridge','pending',status);
