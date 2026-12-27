@@ -174,7 +174,7 @@ fn dashboard_worker(shared: settings::Shared, path: &str, config_path: &std::pat
     let mut bridge_failures = 0u32;
     let mut debounce = SessionDebounce::default();
     let mut last_route: Option<String> = None;
-    let mut fallback_bands: Option<[i16; 31]> = None;
+    let mut fallback_preset: Option<([i16; 31], [u8; 5])> = None;
     let mut next_route_check = Instant::now();
     while !STOP.load(Ordering::Relaxed) {
         if Instant::now() >= next_route_check {
@@ -183,16 +183,17 @@ fn dashboard_worker(shared: settings::Shared, path: &str, config_path: &std::pat
             if route != last_route {
                 let profile = route.as_deref().and_then(|d| devices::route_preset(config_path, d));
                 let mut state = shared.lock().unwrap();
-                if profile.is_some() && fallback_bands.is_none() {
-                    fallback_bands = Some(state.0.bands);
+                if profile.is_some() && fallback_preset.is_none() {
+                    fallback_preset = Some((state.0.bands, state.0.effects));
                 }
-                if let Some(bands) = profile.map(|p| p.bands).or_else(|| fallback_bands) {
+                if let Some((bands, effects)) = profile.map(|p| (p.bands, p.effects)).or(fallback_preset) {
                     let mut updated = state.0.clone();
                     updated.bands = bands;
+                    updated.effects = effects;
                     if settings::save(config_path, &updated).is_ok() {
                         state.0 = updated;
                         if route.as_deref().and_then(|d| devices::route_preset(config_path, d)).is_none() {
-                            fallback_bands = None;
+                            fallback_preset = None;
                         }
                     }
                 }

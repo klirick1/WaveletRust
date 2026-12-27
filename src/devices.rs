@@ -15,8 +15,8 @@ pub fn current_route() -> Option<String> {
 
 pub fn route_preset(path: &Path, device: &str) -> Option<crate::settings::Settings> {
     let name = load(&path.with_extension("devices")).ok()?.remove(device)?;
-    let bands = crate::presets::load(&path.with_extension("presets")).ok()?.remove(&name)?;
-    Some(crate::settings::Settings { bands, ..Default::default() })
+    let preset = crate::presets::load(&path.with_extension("presets")).ok()?.remove(&name)?;
+    Some(crate::settings::Settings { bands: preset.bands, effects: preset.effects.unwrap_or_default(), ..Default::default() })
 }
 
 fn valid_name(name: &str) -> bool {

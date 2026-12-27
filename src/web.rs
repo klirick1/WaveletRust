@@ -23,7 +23,7 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Audio Effects</h2>
 <div id="effects" class="space-y-3"></div>
 <p class="text-sm text-muted">Android approximations. Strong boosts may clip.</p></section>
-<section class="panel"><h2 class="mb-3 text-xl font-semibold">Audio Settings</h2>
+<details class="panel"><summary class="cursor-pointer text-xl font-semibold">Audio Settings</summary>
 <div class="space-y-3">
 <div><label class="block text-sm" for="preamp">Preamp Gain <b id="preamp-value">0.0 dB</b></label>
 <input class="block w-full accent-accent" type="range" id="preamp" min="-20" max="20" step="0.1" value="0" oninput="el('preamp-value').textContent=Number(this.value).toFixed(1)+' dB';if(loaded)queueSettings()">
@@ -32,7 +32,7 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 <div class="flex justify-between text-sm text-muted"><span>Left</span><span>Right</span></div>
 <input class="block w-full accent-accent" type="range" id="balance" min="-20" max="20" step="0.1" value="0" oninput="balanceChanged()">
 <button class="action" onclick="el('balance').value=0;balanceChanged();syncThumbs()">Center balance</button></div>
-</div></section>
+</div></details>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Presets</h2>
 <label class="block text-sm" for="presets">Preset</label>
 <select class="field" id="presets" onchange="selectPreset()">
@@ -41,6 +41,7 @@ const PAGE: &str = r##"<!doctype html><meta charset="UTF-8"><meta name="viewport
 </select>
 <input class="field" id="name" maxlength="32" placeholder="Preset name" aria-label="Preset name">
 <div class="button-row"><button class="action" onclick="presetAction('save')">Save / replace</button>
+<button class="action" id="undo-preset" onclick="undoPreset()" disabled>Undo changes</button>
 <button class="action preset-select-action" onclick="presetAction('rename')" disabled>Rename</button><button class="action preset-select-action" onclick="presetAction('delete')" disabled>Delete</button></div></section>
 <section class="panel"><h2 class="mb-3 text-xl font-semibold">Device profiles</h2>
 <p id="route-name" class="text-sm">Checking audio route</p>
@@ -63,7 +64,7 @@ const groups=[
 let groupIndex=0;
 const groupTracks=groups.map((group,index)=>{
   const details=document.createElement('details');
-  details.className='eq-group';details.open=index===0;
+  details.className='eq-group';
   const summary=document.createElement('summary');
   summary.innerHTML='<span>'+group.name+'</span><small>'+group.range+'</small>';
   const strip=document.createElement('div');
@@ -75,6 +76,11 @@ for(let i=0;i<31;i++){
   while(i>=groups[groupIndex].end)groupIndex++;
   let row=document.createElement('div');row.className='band-item text-sm';
   row.innerHTML='<div class="band-track eq-track"><div class="eq-knob" role="slider" tabindex="0" aria-orientation="vertical" aria-label="'+Number(hz[i].toPrecision(4))+' Hz gain" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0"></div></div><div class="band-frequency">'+Number(hz[i].toPrecision(4))+' Hz</div><b id="v'+i+'">0 dB</b>';
+  const reset=document.createElement('button');
+  reset.type='button';reset.className='action';reset.textContent='Reset';
+  reset.setAttribute('aria-label','Reset '+Number(hz[i].toPrecision(4))+' Hz');
+  reset.addEventListener('click',()=>change(i,0));
+  row.append(reset);
   groupTracks[groupIndex].append(row);bandRows.push(row);
   const track=row.querySelector('.eq-track'), knob=row.querySelector('.eq-knob');
   let pointer=null, startY=0, startValue=0;
@@ -101,7 +107,9 @@ for(let i=0;i<31;i++){
   });
 }
 function change(i,v){v=Math.max(-12,Math.min(12,Number(v)));vals[i]=v;document.querySelector('#v'+i).textContent=v.toFixed(1)+' dB';const knob=bandRows[i].querySelector('.eq-knob');knob.style.setProperty('--position',((v+12)/24*100)+'%');knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',v.toFixed(1)+' dB');document.querySelector('#curve').setAttribute('points',vals.map((g,j)=>(10+280*j/30)+','+(55-g*3)).join(' '));if(loaded)queueSettings()}
-function preset(n){vals.map((_,i)=>n&&hz[i]<=230?-6:0).forEach((v,i)=>change(i,v))}
+function preset(n){
+  applyPresetSnapshot({bands:vals.map((_,i)=>n&&hz[i]<=230?-6:0),effects:Array(5).fill(0)});
+}
 const el=id=>document.getElementById(id);
 // Keep the range input as the value source and keyboard-accessible slider.
 function makeThumbOnly(input){
@@ -191,7 +199,7 @@ function displayState(label,kind,hint){
 function dirty(){pendingEdits=true;displayState('Unsaved changes','pending','Press Save settings to apply changes.')}
 async function load(){let r=await fetch('/api/settings');let o=await r.json();el('enabled').checked=o.enabled;el('preamp').value=(o.preamp||0)/100;el('preamp-value').textContent=Number(el('preamp').value).toFixed(1)+' dB';el('balance').value=(o.balance||0)/100;balanceChanged();(o.effects||Array(5).fill(0)).forEach((v,i)=>{effectValues[i]=v;el('fx'+i).value=v;el('fxv'+i).textContent=v});syncThumbs();o.bands.forEach((v,i)=>change(i,v/100));loaded=true}
 let timer, sending=false, revision=0, sent=0;
-function queueSettings(){revision++;pendingEdits=true;clearTimeout(timer);timer=setTimeout(applySettings,75)}
+function queueSettings(){revision++;pendingEdits=true;updatePresetMarker();clearTimeout(timer);timer=setTimeout(applySettings,75)}
 async function applySettings(){
   clearTimeout(timer);
   if(sending)return;
@@ -228,14 +236,42 @@ async function refreshStatus(){
     else displayState('Starting EQ','pending',status);
   }catch(e){displayState('Disconnected','error','Unable to reach the daemon.')}
 }
+let presetBaseline=null, previousPreset='';
+const presetSnapshot=()=>({bands:vals.slice(),effects:effectValues.slice()});
+function applyPresetSnapshot(snapshot){
+  snapshot.bands.forEach((v,i)=>change(i,v));
+  if(snapshot.effects) snapshot.effects.forEach((v,i)=>{
+    effectValues[i]=v;el('fx'+i).value=v;el('fxv'+i).textContent=v;
+  });
+  syncThumbs();if(loaded)queueSettings();
+}
+function updatePresetMarker(){
+  const select=el('presets');
+  const modified=!!presetBaseline&&previousPreset!==''&&
+    (vals.some((v,i)=>v!==presetBaseline.bands[i])||
+    (presetBaseline.effects&&effectValues.some((v,i)=>v!==presetBaseline.effects[i])));
+  for(const option of select.options){
+    if(!option.dataset.label)option.dataset.label=option.textContent;
+    option.textContent=option.dataset.label+(modified&&option.value===previousPreset?' *':'');
+  }
+  el('undo-preset').disabled=!modified;
+}
+function undoPreset(){
+  if(!presetBaseline)return;
+  applyPresetSnapshot(presetBaseline);updatePresetMarker();syncPresetButtons();
+}
 function syncPresetButtons(){
   const selected=el('presets').value.startsWith('saved:');
   document.querySelectorAll('.preset-select-action').forEach(b=>b.disabled=!selected);
 }
 function selectPreset(){
   const value=el('presets').value;syncPresetButtons();
-  if(value.startsWith('builtin:'))preset(Number(value.slice(8)));
+  if(value.startsWith('builtin:')){
+    preset(Number(value.slice(8)));previousPreset=value;
+    presetBaseline=presetSnapshot();updatePresetMarker();
+  }
   else if(value.startsWith('saved:'))presetAction('load');
+  else {previousPreset=value;presetBaseline=null;updatePresetMarker();}
 }
 async function listPresets(){
   const select=el('presets'), previous=select.value;
@@ -257,15 +293,24 @@ async function listPresets(){
 async function presetAction(action){
   const name=el('name').value.trim(), value=el('presets').value, selected=value.startsWith('saved:')?value.slice(6):'';
   if(action!=='save'&&!selected)return;
-  const body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',');
+  const body=action+'|'+selected+'|'+name+'|'+vals.map(v=>Math.round(v*100)).join(',')+';'+effectValues.join(',');
   try{
     const r=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'text/plain','X-Wavelet-Request':'1'},body});
     if(!r.ok)throw Error();
-    if(action==='load'){const v=(await r.text()).split(',');v.forEach((g,i)=>change(i,Number(g)/100));return}
+    if(action==='load'){
+      const [bandsText,fxText]=(await r.text()).split(';');
+      const v=bandsText.split(',');
+      if(v.length!==31||el('presets').value!==value)return;
+      // Legacy presets contain only EQ bands and leave current effects unchanged.
+      applyPresetSnapshot({bands:v.map(g=>Number(g)/100),effects:fxText?fxText.split(',').map(Number):null});
+      previousPreset=value;presetBaseline=presetSnapshot();updatePresetMarker();return;
+    }
     await listPresets();
     const next=action==='delete'?'':'saved:'+name;
     if(Array.from(el('presets').options).some(o=>o.value===next))el('presets').value=next;
-    syncPresetButtons();el('name').value='';await loadDevice(true);
+    previousPreset=el('presets').value;
+    presetBaseline=previousPreset?presetSnapshot():null;
+    syncPresetButtons();updatePresetMarker();el('name').value='';await loadDevice(true);
   }catch(e){el('msg').textContent='Preset operation failed'}
 }
 async function checkUpdate(){

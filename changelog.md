@@ -1,5 +1,12 @@
 # WaveletRust changelog
 
+## v0.1.25
+
+- Start with Low, Mid, High and Audio Settings collapsed.
+- Mark modified presets with an asterisk and undo changes to the active preset.
+- Save EQ and Audio Effects in new presets while retaining legacy preset compatibility.
+- Restore effects alongside EQ for device profiles.
+
 ## v0.1.24
 
 - Move Preamp Gain and Channel Balance to Audio Settings.
