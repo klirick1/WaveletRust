@@ -1,1 +1,1 @@
-9fcdd1b98b889f351396077084a5889fb1a9b13721cef00189adf11bb2ad2e1c  WaveletRust-magisk-v0.1.28.zip
+bec57f59b18cbc57e99c5bb752784b98fe1ee896ad3318319e19b1fe2e56ee37  WaveletRust-magisk-v0.1.29.zip

@@ -55,6 +55,9 @@
   .band-strip { @apply mt-3 flex gap-3 overflow-x-auto pb-2; }
   .band-item { @apply flex shrink-0 flex-col items-center gap-1 rounded-lg bg-panel p-2 text-center; width: 4.75rem; }
   .band-frequency { @apply whitespace-nowrap text-xs text-muted; }
+  .band-steps { @apply flex w-full gap-1; }
+  .band-steps button { @apply flex-1 cursor-pointer rounded-md bg-line py-1 text-base font-semibold text-slate-100 hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-accent; }
+  .band-item > .action { @apply w-full px-1 py-1 text-xs; }
   .band-track { width: 2.75rem !important; height: 9rem !important; touch-action: pan-x pan-y; }
   .band-track::before { inset: 0 auto 0 50% !important; width: 0.375rem; height: auto !important; transform: translateX(-50%) !important; }
   .band-track .eq-knob {

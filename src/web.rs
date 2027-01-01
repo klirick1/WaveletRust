@@ -80,6 +80,14 @@ for(let i=0;i<31;i++){
   reset.type='button';reset.className='action';reset.textContent='Reset';
   reset.setAttribute('aria-label','Reset '+Number(hz[i].toPrecision(4))+' Hz');
   reset.addEventListener('click',()=>change(i,0));
+  const steps=document.createElement('div');steps.className='band-steps';
+  for(const [symbol,delta] of [['−',-1],['+',1]]){
+    const button=document.createElement('button');button.type='button';button.textContent=symbol;
+    button.setAttribute('aria-label',(delta<0?'Decrease ':'Increase ')+Number(hz[i].toPrecision(4))+' Hz by 0.1 dB');
+    button.addEventListener('click',()=>change(i,Math.round(Math.max(-12,Math.min(12,vals[i]+delta/10))*10)/10));
+    steps.append(button);
+  }
+  row.append(steps);
   row.append(reset);
   groupTracks[groupIndex].append(row);bandRows.push(row);
   const track=row.querySelector('.eq-track'), knob=row.querySelector('.eq-knob');

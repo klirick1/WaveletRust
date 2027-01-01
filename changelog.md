@@ -1,5 +1,9 @@
 # WaveletRust changelog
 
+## v0.1.29
+
+- Add per-band minus and plus buttons for 0.1 dB EQ adjustments.
+
 ## v0.1.28
 
 - Remove temporary DSP gain and limiter diagnostic file writes.
